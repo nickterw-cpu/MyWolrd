@@ -4,7 +4,7 @@
 // C. Parcelas do mês: compras no crédito da fatura do mês ainda aberta (+ saldo informado à mão);
 // D. Gastos previstos: status "Previsto" e estimativas automáticas.
 // E. Investimentos (opcional, vindo da aba Investimentos): a meta do mês (investido + o que falta).
-//    No Disponível sai só o que já foi investido.
+// Disponível = renda do mês − Total comprometido (A + B + C + D + E).
 import { buildCardInvoices } from "./cardInvoices.js";
 
 const cents = (value) => {
@@ -88,7 +88,10 @@ export function monthGroups(finance, cards, month, { receivedIncome = 0, expecte
     expensesTotal: expensesCents / 100,
     total: totalCents / 100,
     toCard: (Math.round(credit.total * 100) + plannedCreditCents) / 100,
-    available: Math.round(base * 100 - Math.round(spent.total * 100) - investedOutCents) / 100,
+    // Disponível = renda/orçamento do mês − Total comprometido (a mesma soma do total: nunca divergem)
+    available: Math.round(base * 100 - totalCents) / 100,
+    // o que sobra depois do que já saiu da conta (gasto do mês + aportes feitos)
+    balanceAfterSpent: Math.round(base * 100 - Math.round(spent.total * 100) - investedOutCents) / 100,
     base,
     baseSource: received > 0 ? "received" : expected > 0 ? "expected" : "none",
   };

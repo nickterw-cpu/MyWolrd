@@ -3415,6 +3415,39 @@ function spendingRuleDetail(status, month) {
   };
 }
 
+// Disponível em forma de conta: renda do mês − cada grupo do Total comprometido = Disponível.
+// Os números vêm dos mesmos grupos da caixa (a mesma função calcula o total e o disponível).
+function availableAccountDetail(status, month, openGroup) {
+  const g = status.groups;
+  const baseLabel = status.baseSource === "expected" ? "Renda prevista do mês (Planejamento)" : status.baseSource === "received" ? "Renda recebida no mês" : "Renda do mês";
+  const row = (label, amount, sign, key) => (
+    <button key={label} type="button" className="cr-detail-row" disabled={!key} onClick={key ? () => openGroup(key) : undefined}
+      title={key ? "Ver a lista deste grupo" : undefined}>
+      <span className="cr-detail-desc"><strong>{sign}{label}</strong></span>
+      <span className="cr-detail-amount">{fmtBRL(amount)}</span>
+    </button>
+  );
+  return {
+    title: `Disponível · ${monthLabel(month)}`,
+    note: "Quanto sobra para gastar: renda do mês menos o Total comprometido (gasto do mês, agendados/pendentes, parcelas, previstos e a meta de investimento). Toque num grupo para ver a lista.",
+    hideEmpty: true,
+    hideTotal: true,
+    extra: (
+      <div className="cr-detail-group">
+        {row(baseLabel, status.base, "", null)}
+        {COMMITTED_KEYS.map((key) => row(MONTH_GROUP_META[key].label, g[key].total, "− ", key))}
+        <div className="cr-detail-total">
+          <span>= Disponível</span>
+          <strong style={{ color: g.available < 0 ? "#A1493C" : undefined }}>{status.base > 0 ? fmtBRL(g.available) : "—"}</strong>
+        </div>
+        {status.base > 0 && g.available < 0 && <p className="cr-sub" style={{ margin: "6px 0 0", color: "#A1493C" }}>Você já comprometeu mais do que sua renda do mês.</p>}
+        {status.base <= 0 && <p className="cr-sub" style={{ margin: "6px 0 0" }}>Ainda não há renda ou orçamento definido para este mês.</p>}
+      </div>
+    ),
+    groups: [],
+  };
+}
+
 function availableDetail(status, incomeItems, month) {
   return {
     title: `Disponível · ${monthLabel(month)}`,
@@ -4020,12 +4053,18 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                       <span className="cr-quickbox-number">{fmtBRL(G.spent.total)}</span>
                       <span className="cr-quickbox-sub">já saiu da conta</span>
                     </button>
-                    <button type="button" className="cr-quickbox-item" onClick={() => setDetail(availableDetail(st, planSummary.lists.income, selectedMonth))} title="Ver o que compõe este valor">
+                    <button type="button" className="cr-quickbox-item" title="Ver a conta do Disponível"
+                      onClick={() => setDetail(availableAccountDetail(st, selectedMonth, (key) => setDetail(key === "investments"
+                        ? investmentsDetail(G, selectedMonth, () => { setDetail(null); setTab("investimentos"); })
+                        : monthGroupDetail(G, [key], `${MONTH_GROUP_META[key].label} · ${monthLabel(selectedMonth)}`))))}>
                       <span className="cr-label">Disponível</span>
                       <span className="cr-quickbox-number" style={{ color: st.base > 0 ? (G.available >= 0 ? "#5C7A56" : "#A1493C") : "var(--ink-soft)" }}>
                         {st.base > 0 ? fmtBRL(G.available) : "—"}
                       </span>
-                      <span className="cr-quickbox-sub">renda − gasto do mês − aportes</span>
+                      <span className="cr-quickbox-sub">renda − total comprometido</span>
+                      {st.base > 0 && G.available < 0 && (
+                        <span className="cr-quickbox-sub" style={{ color: "#A1493C" }}>Você já comprometeu mais do que sua renda do mês</span>
+                      )}
                     </button>
                     <button type="button" className="cr-quickbox-item" title="Ver as compras no crédito do mês"
                       onClick={() => setDetail(monthGroupDetail(G, ["credit"], `Parcelas do mês · ${monthLabel(selectedMonth)}`))}>
@@ -4213,7 +4252,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
           <div className="cr-grid cr-grid-3" style={{ marginBottom: 16 }}>
             <SummaryBlock label="Renda efetivamente recebida" value={fmtBRL(income)} onClick={() => showDetail("income")} />
             <SummaryBlock label="Gastos efetivamente realizados" value={fmtBRL(G.spent.total)} onClick={() => showDetail("spent")} />
-            <SummaryBlock label="Saldo após gastos de consumo" value={fmtBRL(G.available)} valueStyle={{ color: G.available >= 0 ? "#5C7A56" : "#A1493C" }} onClick={() => showDetail("balance")} />
+            <SummaryBlock label="Saldo após gastos de consumo" value={fmtBRL(G.balanceAfterSpent)} valueStyle={{ color: G.balanceAfterSpent >= 0 ? "#5C7A56" : "#A1493C" }} onClick={() => showDetail("balance")} />
             <SummaryBlock label="Despesas fixas pendentes" value={fmtBRL(sumOfItems(scheduledFixed))} onClick={() => showDetail("fixedCommitments")} />
             <SummaryBlock label="Gastos fixos realizados" value={fmtBRL(sumOfItems(spentFixed))} onClick={() => showDetail("fixedSpent")} />
             <SummaryBlock label="Gastos variáveis realizados" value={fmtBRL(sumOfItems(spentVariable, G.spent.lines))} onClick={() => showDetail("variableSpent")} />
@@ -4572,7 +4611,7 @@ function FinanceDetailModal({ detail, accounts, cards, onOpenEntry, onClose, onE
             <button type="button" className={`cr-tabbtn ${sortBy === "valor" ? "active" : ""}`} onClick={() => setSortBy("valor")}>Valor</button>
           </div>
         )}
-        {empty && <p className="cr-empty">Nenhum lançamento neste valor.</p>}
+        {empty && !detail.hideEmpty && <p className="cr-empty">Nenhum lançamento neste valor.</p>}
         {!empty && groups.map((group, gi) => ((group.items || []).length || (group.lines || []).length || group.showEmpty) ? (
           <section key={group.label || gi} className="cr-detail-group">
             {showGroupHeads && (

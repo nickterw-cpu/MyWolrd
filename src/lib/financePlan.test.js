@@ -165,7 +165,7 @@ describe("monthSpendingStatus", () => {
     expect(status.spent).toBe(5500);
     expect(status.groups.spent.total).toBe(1000);
     expect(status.groups.credit.total).toBe(4500);
-    expect(status.available).toBe(4000);
+    expect(status.available).toBe(-500);
     expect(status.level).toBe("over");
     expect(status.message).toMatch(/passou do orçamento/);
   });
@@ -180,7 +180,7 @@ describe("monthSpendingStatus", () => {
       { date: "2026-11-28", type: "saida", amount: 140, status: "previsto", paymentMethod: "Pix" }];
     const status = monthSpendingStatus(tx, {}, "2026-11", { cards: [card] });
     expect(status.spent).toBe(1220);
-    expect(status.available).toBe(4000);
+    expect(status.available).toBe(3780);
   });
   it("usa a renda prevista quando nada foi recebido e avisa sem renda", () => {
     const noIncome = [{ date: "2026-11-06", type: "saida", amount: 300, status: "pago" }];
@@ -218,7 +218,7 @@ describe("panda com investimentos", () => {
     const st = monthSpendingStatus(tx, {}, "2026-11", { investments, investmentGoals });
     expect(st.spent).toBe(600);
     expect(st.pct).toBeCloseTo(0.6);
-    expect(st.available).toBe(700);
+    expect(st.available).toBe(400);
     expect(st.groups.investments.total).toBe(500);
   });
 });
