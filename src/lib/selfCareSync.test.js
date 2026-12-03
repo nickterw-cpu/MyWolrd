@@ -71,3 +71,41 @@ describe("selfCareSync", () => {
     expect(syncSelfCareSessions(beauty, [ev({ t: "Botox" })], { newId })).toBe(beauty);
   });
 });
+
+describe("vínculo de sessões da agenda a cards de nome parecido", () => {
+  it("liga a sessão ao card quando o nome do card aparece inteiro no título do evento", () => {
+    const beauty = [{ id: "b1", name: "Lash Lifting", history: [] }];
+    const out = syncSelfCareSessions(beauty, [ev({ t: "Self care - Lash lifting e tintura", s: "2026-12-10T10:00" })], { newId });
+    expect(out).toHaveLength(1);
+    expect(out[0].gcalSessions).toHaveLength(1);
+  });
+  it("não liga por pedaço de palavra", () => {
+    const beauty = [{ id: "b1", name: "Pé", history: [] }];
+    const out = syncSelfCareSessions(beauty, [ev({ t: "Pedicure [Self care]" })], { newId });
+    expect(out).toHaveLength(2);
+  });
+  it("com mais de um card possível, prefere o nome exato e, sem ele, o mais completo", () => {
+    const beauty = [{ id: "b1", name: "Botox", history: [] }, { id: "b2", name: "Botox testa", history: [] }];
+    const exact = syncSelfCareSessions(beauty, [ev({ t: "Botox [Self care]" })], { newId });
+    expect(exact.find((c) => c.id === "b1").gcalSessions).toHaveLength(1);
+    const longer = syncSelfCareSessions(beauty, [ev({ t: "Botox testa e glabela [Self care]" })], { newId });
+    expect(longer.find((c) => c.id === "b2").gcalSessions).toHaveLength(1);
+    expect(longer.find((c) => c.id === "b1").gcalSessions || []).toHaveLength(0);
+  });
+  it("move a sessão de um card criado sozinho pela agenda para o card seu de mesmo procedimento e informa", () => {
+    const auto = { id: "a1", name: "Lash lifting e tintura", gcalAuto: true, history: [], gcalSessions: [{ key: "cal1|abc@google.com", title: "Lash lifting e tintura [Self care]", start: "2026-12-10T10:00" }] };
+    const mine = { id: "b1", name: "Lash Lifting", history: [], rating: 4 };
+    const relinked = [];
+    const out = syncSelfCareSessions([auto, mine], [ev({ t: "Lash lifting e tintura [Self care]", s: "2026-12-10T10:00" })], { newId, relinked, today: "2026-12-03" });
+    expect(out.map((c) => c.id)).toEqual(["b1"]);
+    expect(out[0].gcalSessions).toHaveLength(1);
+    expect(out[0].rating).toBe(4);
+    expect(relinked).toEqual([{ name: "Lash Lifting", from: "Lash lifting e tintura", date: "2026-12-10" }]);
+  });
+  it("não mexe em card da agenda que você já editou", () => {
+    const auto = { id: "a1", name: "Lash lifting e tintura", gcalAuto: true, userEdited: true, history: [], gcalSessions: [{ key: "cal1|abc@google.com", title: "Lash lifting e tintura", start: "2026-12-10T10:00" }] };
+    const mine = { id: "b1", name: "Lash Lifting", history: [] };
+    const out = syncSelfCareSessions([auto, mine], [ev({ t: "Lash lifting e tintura [Self care]", s: "2026-12-10T10:00" })], { newId, today: "2026-12-03" });
+    expect(out.find((c) => c.id === "a1").gcalSessions).toHaveLength(1);
+  });
+});

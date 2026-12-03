@@ -9,6 +9,7 @@ import {
 } from "./src/lib/procedureLink.js";
 import { cleanSelfCareTitle, syncSelfCareSessions } from "./src/lib/selfCareSync.js";
 import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
+import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
 import {
   applyCardInvoiceChanges, financeEntriesForProcedure, financeSettingsFromEntries, financeSettingsSignature,
   materializeFinanceEntries, procedureFinanceForm, procedureSignatureExtra,
@@ -867,15 +868,58 @@ function FilterGroups({ groups, defaultOpen }) {
 // Títulos de categoria: preto + vinho (texto preto, linha vinho com um trecho preto)
 const TITLE_WINE = "#6B1426";
 const TITLE_INK = "#1B1717";
-function SectionTitle({ title, count, right, compact = false }) {
+function SectionTitle({ title, count, right, compact = false, collapse }) {
+  const empty = collapse && !collapse.count;
   return (
-    <div style={{ position: "relative", display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", borderBottom: `3px solid ${TITLE_WINE}`, paddingBottom: compact ? 4 : 9, margin: compact ? "22px 0 14px" : "34px 0 16px" }}>
-      <h2 className="cr-serif" style={{ margin: 0, fontSize: 30, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: TITLE_INK }}>{title}</h2>
-      {count !== undefined && count !== null && <span style={{ margin: 0, fontSize: 13, fontWeight: 600, color: TITLE_WINE }}>{count}</span>}
+    <div style={{ position: "relative", display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", borderBottom: `3px solid ${TITLE_WINE}`, paddingBottom: compact ? 4 : 9, margin: compact ? "22px 0 14px" : "34px 0 16px", opacity: empty ? 0.45 : 1 }}>
+      {collapse ? (
+        <h2 className="cr-serif" style={{ margin: 0, fontSize: 30, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: TITLE_INK }}>
+          <button type="button" className="cr-collapse-btn" aria-expanded={!empty && collapse.open} disabled={empty} onClick={collapse.onToggle}
+            title={empty ? "Nada aqui por enquanto" : collapse.open ? "Recolher" : "Expandir"}>
+            {!empty && <ChevronDown size={22} className={`cr-collapse-arrow ${collapse.open ? "is-open" : ""}`} aria-hidden="true" />}
+            <span>{title} ({collapse.count})</span>
+          </button>
+        </h2>
+      ) : (
+        <h2 className="cr-serif" style={{ margin: 0, fontSize: 30, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: TITLE_INK }}>{title}</h2>
+      )}
+      {!collapse && count !== undefined && count !== null && <span style={{ margin: 0, fontSize: 13, fontWeight: 600, color: TITLE_WINE }}>{count}</span>}
       {right && <div style={{ marginLeft: "auto" }}>{right}</div>}
       <span style={{ position: "absolute", left: 0, bottom: -3, width: 72, height: 3, background: TITLE_INK }} />
     </div>
   );
+}
+
+// Aberto/fechado de um tópico recolhível, guardado neste aparelho. O padrão é recolhido.
+function useSavedOpen(key, defaultOpen = false) {
+  const storageKey = `central:open:${key}`;
+  const [open, setOpen] = useState(() => {
+    try { const saved = window.localStorage.getItem(storageKey); return saved === null ? defaultOpen : saved === "1"; } catch { return defaultOpen; }
+  });
+  const toggle = () => setOpen((current) => {
+    const next = !current;
+    try { window.localStorage.setItem(storageKey, next ? "1" : "0"); } catch { /* sem armazenamento: só nesta visita */ }
+    return next;
+  });
+  return [open, toggle];
+}
+
+// Tópico recolhível: título com seta e contagem; recolhido por padrão.
+function CollapsibleSection({ id, title, count, right, compact = true, children }) {
+  const [open, toggle] = useSavedOpen(id);
+  return (
+    <div style={{ marginBottom: 22 }}>
+      <SectionTitle compact={compact} title={title} right={right} collapse={{ open, onToggle: toggle, count }} />
+      {open && count > 0 && children}
+    </div>
+  );
+}
+
+// Tópicos pouco usados de Procedimentos (começam recolhidos): "Nunca mais vou fazer", "Talvez mais para frente", "Pausado".
+function isRarelyUsedProcStatus(id, name) {
+  if (["nunca", "talvez", "pausado"].includes(id)) return true;
+  const text = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return /nunca mais|nao quero|talvez|pausad/.test(text);
 }
 
 function moveItem(arr, i, dir) {
@@ -1612,6 +1656,12 @@ const GlobalStyle = () => (
     .cr-gcal-sessions { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #F4F7FB; }
     .cr-gcal-session { display: grid; gap: 1px; padding: 4px 0; font-size: 13px; }
     .cr-gcal-session span { color: var(--ink-soft); font-size: 12px; overflow-wrap: anywhere; }
+    .cr-collapse-btn { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 0; margin: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; text-align: left; }
+    .cr-collapse-btn:disabled { cursor: default; }
+    .cr-collapse-arrow { flex: 0 0 auto; transform: rotate(-90deg); transition: transform .2s ease; }
+    .cr-collapse-arrow.is-open { transform: rotate(0deg); }
+    @media (prefers-reduced-motion: reduce) { .cr-collapse-arrow { transition: none; } }
+    .cr-star-clear { padding: 2px 8px; min-height: 0; font-size: 12px; color: var(--ink-soft); gap: 3px; margin-left: 4px; }
     .cr-finance-link-badge { display: inline-flex; vertical-align: 1px; margin-left: 6px; color: var(--ink-soft); }
     .cr-proc-alerts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin: 14px 0 4px; }
     .cr-proc-alerts.is-empty { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 12px; }
@@ -8917,7 +8967,7 @@ function nextMaintenanceDate(dateDone, frequencyUnit, frequencyValue) {
 
 // Calcula o status de manutenção com base nos dias de antecedência configurados
 // pela usuária (ex: avisar 30/14/7/3/0 dias antes).
-function maintenanceStatus(b) {
+function rawMaintenanceStatus(b) {
   if (!b.recurring) return null;
   const next = nextMaintenanceDate(b.dateDone, b.frequencyUnit, b.frequencyValue);
   if (!next) return null;
@@ -8931,7 +8981,26 @@ function maintenanceStatus(b) {
   return { level: "em dia", date: next, daysUntil };
 }
 
+// Bolinha do card: com sessão futura (app ou Google Agenda) não há alerta; "nunca mais"/pausado também não.
+function maintenanceStatus(b, today = todayStr()) {
+  const m = rawMaintenanceStatus(b);
+  if (!m) return null;
+  const booked = procedureNextSession(b, today);
+  if (booked) return { level: "agendado", date: booked.date, maintenanceDate: m.date };
+  if (!procedureMaintenanceDate(b) && m.level !== "em dia") return null;
+  return m;
+}
+
+// Cards que mostravam alerta (bolinha vermelha/amarela) mesmo com sessão marcada ou status "nunca mais"/pausado.
+function procedureHadImproperAlert(b, today = todayStr()) {
+  const raw = rawMaintenanceStatus(b);
+  if (!raw || raw.level === "em dia") return false;
+  const now = maintenanceStatus(b, today);
+  return !now || now.level === "agendado" || now.level === "em dia";
+}
+
 function statusEmoji(level) {
+  if (level === "agendado") return "🟢";
   if (level === "atrasado") return "🔴";
   if (level === "hoje" || level === "proxima") return "🟡";
   if (level === "em dia") return "🟢";
@@ -9059,7 +9128,7 @@ function buildProcedureAlerts(procedures, today, warnDays) {
   // "Para marcar em breve": sem nenhuma sessão agendada (no app ou na agenda) e
   // (a) com sessões restantes, ou (b) recorrente com a manutenção chegando (prazo de aviso configurável).
   const toBook = procedures
-    .filter((b) => !(b.scheduledDate && b.scheduledDate >= today) && upcomingGcalSessions(b, today).length === 0)
+    .filter((b) => !procedureHasFutureSession(b, today))
     .map((b) => {
       const missing = procedureMissingSessions(b, today);
       const date = procedureMaintenanceDate(b);
@@ -9123,8 +9192,8 @@ function ProcedureAlertsStrip({ procedures, warnDays, onWarnDays, onOpen, onSche
                 : `${procedureDoneSessions(b, today)} de ${Number(b.plannedSessions)} sessões feitas · ${missing === 1 ? "falta 1" : `faltam ${missing}`}, nenhuma agendada`}
             </span>
             <span className="cr-row" style={{ gap: 4, flexWrap: "wrap" }}>
-              <button type="button" className="cr-btn primary cr-proc-alert-action" onClick={(event) => { event.stopPropagation(); onSchedule(b, date); }}>
-                <CalendarDays size={13} /> Marcar como agendado
+              <button type="button" className="cr-btn primary cr-proc-alert-action" title="Informe a data da sessão que você já marcou" onClick={(event) => { event.stopPropagation(); onSchedule(b, date); }}>
+                <CalendarDays size={13} /> Já marquei
               </button>
               <button type="button" className="cr-btn ghost cr-proc-alert-action" onClick={(event) => { event.stopPropagation(); onRegister(b); }}>Já fiz</button>
             </span>
@@ -9141,7 +9210,8 @@ function ScheduleSessionModal({ item, suggestedDate, onSave, onClose }) {
   const [date, setDate] = useState(item.scheduledDate || (suggestedDate && suggestedDate >= today ? suggestedDate : today));
   const [time, setTime] = useState(item.scheduledTime || "");
   return (
-    <Modal size="small" title={`Agendar: ${item.name || "procedimento"}`} onClose={onClose}>
+    <Modal size="small" title={`Já marquei: ${item.name || "procedimento"}`} onClose={onClose}>
+      <p className="cr-sub" style={{ marginTop: 0 }}>Informe a data da sessão. Ela entra em "Próximas sessões" e o aviso de marcar some.</p>
       <div className="cr-row" style={{ flexWrap: "wrap" }}>
         <div className="cr-field" style={{ flex: "1 1 150px" }}><label className="cr-label">Data da sessão</label>
           <input type="date" className="cr-input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
@@ -9594,6 +9664,22 @@ function BeautyView({ beauty, setBeauty, places, setPlaces, settings, setSetting
         )}
       </div>
 
+      {settings.procAlertReview && !settings.procAlertReview.dismissed && ((settings.procAlertReview.fixed || []).length > 0 || (settings.procAlertReview.relinked || []).length > 0) && (
+        <div className="cr-card cr-planned-report" style={{ marginBottom: 16 }}>
+          <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
+            <h3 className="cr-serif" style={{ margin: 0, fontSize: 15 }}>Alertas de procedimentos revisados</h3>
+            <button type="button" className="cr-btn ghost" aria-label="Fechar aviso" title="Fechar"
+              onClick={() => setSettings({ ...settings, procAlertReview: { ...settings.procAlertReview, dismissed: true } })}><X size={15} /></button>
+          </div>
+          {(settings.procAlertReview.fixed || []).map((item, index) => (
+            <p key={`f${index}`} className="cr-sub" style={{ margin: "4px 0 0" }}><strong>{item.name}</strong>: alerta removido ({item.reason}).</p>
+          ))}
+          {(settings.procAlertReview.relinked || []).map((item, index) => (
+            <p key={`r${index}`} className="cr-sub" style={{ margin: "4px 0 0" }}><strong>{item.name}</strong>: sessão do Google Agenda de {fmtDateBR(item.date)} ligada ao card (estava em "{item.from}").</p>
+          ))}
+        </div>
+      )}
+
       <ProcedureAlertsStrip procedures={procedures} warnDays={bookingWarnDays}
         onWarnDays={(days) => setSettings({ ...settings, procBookingWarnDays: days })}
         onOpen={(b) => setEditing(originalOf(b))}
@@ -9698,6 +9784,31 @@ function BeautyView({ beauty, setBeauty, places, setPlaces, settings, setSetting
           {sections.map((sec) => {
             const items = filtered.filter((p) => p._status === sec.id);
             if (items.length === 0) return null;
+            const editButtons = sec.id ? (
+                    <div className="cr-row" style={{ gap: 2 }}>
+                      <button type="button" className="cr-btn ghost" title="Editar título" aria-label={`Editar título ${sec.label}`}
+                        onClick={() => ctx.openManager("procStatus", { sectionId: sec.id, action: "edit" })}><Pencil size={14} /></button>
+                      <button type="button" className="cr-btn ghost danger" title="Excluir título" aria-label={`Excluir título ${sec.label}`}
+                        onClick={() => ctx.openManager("procStatus", { sectionId: sec.id, action: "delete" })}><Trash2 size={14} /></button>
+                    </div>
+                  ) : null;
+            const cardsGrid = (
+                <div className="cr-grid cr-grid-3">
+                  {items.map((b) => (
+                    <BeautyCard key={b.id} b={b} on={on} onEdit={() => setEditing(originalOf(b))} onRemove={() => remove(b.id)}
+                      onCustomize={(patch) => save({ ...originalOf(b), ...patch })}
+                      onRegister={() => setRegistering(originalOf(b))}
+                      onRate={(rating) => setBeauty(beauty.map((item) => item.id === b.id ? { ...item, rating } : item))} />
+                  ))}
+                </div>
+            );
+            if (sec.id && isRarelyUsedProcStatus(sec.id, sec.label)) {
+              return (
+                <CollapsibleSection key={sec.id} id={`proc-status:${sec.id}`} title={sec.label} count={items.length} right={editButtons}>
+                  {cardsGrid}
+                </CollapsibleSection>
+              );
+            }
             return (
               <div key={sec.id || "sem"} style={{ marginBottom: 22 }}>
                 <SectionTitle compact title={sec.label} count={`${items.length} ${items.length === 1 ? "procedimento" : "procedimentos"}`}
@@ -9829,12 +9940,18 @@ function BeautyCard({ b, on, onEdit, onRemove, onCustomize, onRegister, onRate }
           const selected = value <= Number(b.rating || 0);
           return (
             <button key={value} type="button" className="cr-btn ghost" aria-label={`${value} estrela${value === 1 ? "" : "s"}`}
-              aria-pressed={Number(b.rating || 0) === value} onClick={stop(() => onRate(value))}
+              aria-pressed={Number(b.rating || 0) === value} onClick={stop(() => onRate(Number(b.rating || 0) === value ? 0 : value))}
+              title={Number(b.rating || 0) === value ? "Clique de novo para tirar a avaliação" : undefined}
               style={{ padding: 2, color: "#000", minWidth: 24 }}>
               <Star size={17} fill={selected ? "#000" : "none"} stroke="#000" />
             </button>
           );
         })}
+        {Number(b.rating || 0) > 0 && (
+          <button type="button" className="cr-btn ghost cr-star-clear" aria-label="Limpar avaliação" title="Limpar avaliação" onClick={stop(() => onRate(0))}>
+            <X size={12} /> Limpar
+          </button>
+        )}
       </div>
       <div className="cr-card-heading-actions" style={{ marginTop: 4 }}>
         {on("image") && !b.image && (
@@ -9868,7 +9985,7 @@ function BeautyCard({ b, on, onEdit, onRemove, onCustomize, onRegister, onRate }
               : (m.level === "proxima" || m.level === "hoje") ? { background: "#FBEBD4", color: "#96631C" }
               : { background: "#E3EBDF", color: "#4F6B49" }
           }>
-            Próxima: {fmtDateShort(m.date)}
+            {m.level === "agendado" ? "Sessão marcada" : "Próxima"}: {fmtDateShort(m.date)}
           </span>
           <button className="cr-btn ghost" style={{ padding: "4px 8px" }} onClick={stop(() => downloadICS(b.name, m.date, b.notes))}>
             <CalendarDays size={12} /> Adicionar ao calendário
@@ -10381,10 +10498,10 @@ function PlacePicker({ places, value, onChange, tools }) {
 function PlacesPanel({ places: allPlaces, setPlaces: setAllPlaces, beauty, setBeauty }) {
   const [editing, setEditing] = useState(null);
   const [confirmDel, setConfirmDel] = useState(null);
-  const [showNoReturn, setShowNoReturn] = useState(false);
-  // lugares marcados "Não quero voltar" saem da lista normal (continuam guardados)
-  const places = showNoReturn ? allPlaces.filter((p) => p.noReturn) : allPlaces.filter((p) => !p.noReturn);
-  const noReturnCount = allPlaces.filter((p) => p.noReturn).length;
+  // lugares marcados "Não quero voltar" saem da lista normal e ficam num tópico recolhido no fim (continuam guardados)
+  const places = allPlaces.filter((p) => !p.noReturn);
+  const noReturnPlaces = allPlaces.filter((p) => p.noReturn);
+  const noReturnCount = noReturnPlaces.length;
   const setPlaces = setAllPlaces;
 
   const savePlace = (data) => {
@@ -10423,16 +10540,11 @@ function PlacesPanel({ places: allPlaces, setPlaces: setAllPlaces, beauty, setBe
         <p className="cr-sub" style={{ margin: 0 }}>Os locais e profissionais que você já conheceu ou quer conhecer.</p>
         <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo lugar</button>
       </div>
-      {(noReturnCount > 0 || showNoReturn) && (
-        <div className="cr-row" style={{ margin: "-6px 0 12px" }}>
-          <button type="button" className="cr-btn ghost cr-noreturn-toggle" onClick={() => setShowNoReturn(!showNoReturn)}>
-            {showNoReturn ? "← Voltar para os lugares" : `Ver lugares que não quero voltar (${noReturnCount})`}
-          </button>
-        </div>
-      )}
-      {places.length === 0 && <p className="cr-empty">{showNoReturn ? "Nenhum lugar marcado." : "Nenhum lugar cadastrado ainda. Clique em \"Novo lugar\" para começar."}</p>}
-      <div className="cr-grid cr-grid-3">
-        {places.map((p) => {
+      {places.length === 0 && <p className="cr-empty">{noReturnCount > 0 ? "Todos os seus lugares estão em \"Não quero voltar\"." : "Nenhum lugar cadastrado ainda. Clique em \"Novo lugar\" para começar."}</p>}
+      {[places, noReturnPlaces].map((group, groupIndex) => {
+        const grid = (
+      <div className="cr-grid cr-grid-3" key={groupIndex}>
+        {group.map((p) => {
           const procs = beauty.filter((b) => !b.archived && (placeIdsOf(b).includes(p.id) || (!b.placeId && b.clinic && b.clinic.trim().toLowerCase() === (p.name || "").trim().toLowerCase())));
           return (
             <div className="cr-card" key={p.id}>
@@ -10476,6 +10588,15 @@ function PlacesPanel({ places: allPlaces, setPlaces: setAllPlaces, beauty, setBe
           );
         })}
       </div>
+        );
+        if (groupIndex === 0) return grid;
+        if (!group.length) return null;
+        return (
+          <CollapsibleSection key="noreturn" id="places:noreturn" title="Não quero voltar" count={group.length}>
+            {grid}
+          </CollapsibleSection>
+        );
+      })}
       {editing && <PlaceModal item={editing === "new" ? null : editing} beauty={beauty} places={allPlaces} onSave={savePlace} onClose={() => setEditing(null)} />}
       {confirmDel && (
         <PlaceRemoveModal place={confirmDel} usedBy={beauty.filter((b) => !b.archived && placeIdsOf(b).includes(confirmDel.id))}
@@ -10526,9 +10647,16 @@ function PlaceModal({ item, beauty, places = [], onSave, onClose }) {
       <div className="cr-field"><label className="cr-label">Avaliação pessoal</label>
         <div className="cr-row" style={{ gap: 2 }}>
           {[1, 2, 3, 4, 5].map((n) => (
-            <button key={n} type="button" onClick={() => setForm({ ...form, rating: Number(form.rating) === n ? 0 : n })}
+            <button key={n} type="button" aria-label={`${n} estrela${n === 1 ? "" : "s"}`} aria-pressed={Number(form.rating) === n}
+              title={Number(form.rating) === n ? "Clique de novo para tirar a avaliação" : undefined}
+              onClick={() => setForm({ ...form, rating: Number(form.rating) === n ? 0 : n })}
               style={{ border: "none", background: "none", cursor: "pointer", fontSize: 24, color: n <= Number(form.rating) ? "#C9962E" : "#D9D2C5", padding: 2 }}>★</button>
           ))}
+          {Number(form.rating) > 0 && (
+            <button type="button" className="cr-btn ghost cr-star-clear" aria-label="Limpar avaliação" title="Limpar avaliação" onClick={() => setForm({ ...form, rating: 0 })}>
+              <X size={12} /> Limpar
+            </button>
+          )}
         </div></div>
       {activeProcedures.length > 0 && (
         <div className="cr-field"><label className="cr-label">Procedimentos feitos ou planejados aqui</label>
@@ -12321,6 +12449,8 @@ export default function App({ onSignOut }) {
   const [areas, setAreasState] = useState([]);
   const [apps, setAppsState] = useState([]);
   const [settings, setSettingsState] = useState(DEFAULT_SETTINGS);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [study, setStudyState] = useState([]);
   const [career, setCareerState] = useState([]);
   const [routines, setRoutinesState] = useState([]);
@@ -12564,6 +12694,15 @@ export default function App({ onSignOut }) {
         finalSettings = { ...finalSettings, procCategories: [...current, ...add], procCategorySeedV1: true };
         bg(storageSet(KEYS.settings, finalSettings));
       }
+      // Revisão dos alertas de procedimentos: lista os cards que mostravam alerta mesmo com sessão marcada
+      // (ou com status "nunca mais"/pausado). Roda uma vez; nada nos cards é alterado, só a regra do alerta.
+      if (!finalSettings.procAlertReviewV1Done) {
+        const fixed = (finalBeauty || []).filter((b) => !b.archived && procedureHadImproperAlert(b))
+          .map((b) => ({ name: b.name || "Procedimento", reason: procedureHasFutureSession(b, todayStr()) ? "já tinha sessão marcada" : "status nunca mais/pausado" }));
+        finalSettings = { ...finalSettings, procAlertReviewV1Done: true,
+          procAlertReview: { fixed, relinked: [], at: todayStr(), dismissed: fixed.length === 0 } };
+        bg(storageSet(KEYS.settings, finalSettings));
+      }
       // Dá um status editável às tarefas antigas sem alterar seu estado de conclusão.
       { const statuses = Array.isArray(finalSettings.lists?.taskStatus) ? finalSettings.lists.taskStatus : LIST_REGISTRY.taskStatus.defaults;
         let changed = false;
@@ -12632,7 +12771,7 @@ export default function App({ onSignOut }) {
   const setNotes = useCallback((v) => { setNotesState(v); return storageSet(KEYS.notes, v); }, []);
   const setAreas = useCallback((v) => { setAreasState(v); return storageSet(KEYS.areas, v); }, []);
   const setApps = useCallback((v) => { setAppsState(v); return storageSet(KEYS.apps, v); }, []);
-  const setSettings = useCallback((v) => { setSettingsState(v); return storageSet(KEYS.settings, v); }, []);
+  const setSettings = useCallback((v) => { settingsRef.current = v; setSettingsState(v); return storageSet(KEYS.settings, v); }, []);
   useEffect(() => {
     if (!loaded || settings.navigationOrderVersion === NAV_ORDER_VERSION) return;
     const orderedPages = NAV.filter((item) => item.id !== "settings" && !(settings.deletedPages || []).includes(item.id)).map((item) => item.id);
@@ -12682,9 +12821,16 @@ export default function App({ onSignOut }) {
   // Google Agenda → Procedimentos estéticos: eventos "Self care" viram sessões agendadas nos cards.
   useEffect(() => {
     if (!loaded) return;
-    const next = syncSelfCareSessions(beauty, gcalMergedEvents(gcal), { newId: uid });
+    const relinked = [];
+    const next = syncSelfCareSessions(beauty, gcalMergedEvents(gcal), { newId: uid, relinked });
     if (next !== beauty) setBeauty(next);
-  }, [loaded, gcal, beauty, setBeauty]);
+    // sessão que tinha ido para um card criado pela agenda voltou para o seu card: entra no aviso de revisão
+    if (relinked.length) {
+      const current = settingsRef.current;
+      const review = current.procAlertReview || { fixed: [] };
+      setSettings({ ...current, procAlertReview: { ...review, relinked: [...(review.relinked || []), ...relinked], at: todayStr(), dismissed: false } });
+    }
+  }, [loaded, gcal, beauty, setBeauty, setSettings]);
   // Procedimentos agendados com valor → gastos previstos em Finanças (idempotente; não duplica).
   // A primeira vez que mudar algo (ou encontrar procedimentos sem valor), guarda o relatório para o aviso.
   // A conversão dos já vinculados (agendado → previsto) roda só no primeiro carregamento; a criação de previstos

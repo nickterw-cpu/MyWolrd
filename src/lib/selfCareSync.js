@@ -42,6 +42,24 @@ export function titlesMatch(a, b) {
   return !!x && x === y;
 }
 
+// Card para uma sessão da agenda: nome igual (depois da limpeza) ou, sem ele, o card cujo nome aparece
+// inteiro (palavras completas) no título do evento, ou o contrário. Com mais de um possível, fica o de nome
+// mais completo; empate continua sem vínculo (na dúvida cria separado).
+export function findCardForSession(cards, title) {
+  const key = matchKey(title);
+  if (!key) return null;
+  const exact = cards.find((card) => matchKey(card.name) === key);
+  if (exact) return exact;
+  const contains = (a, b) => ` ${b} `.includes(` ${a} `);
+  const scored = cards
+    .map((card) => ({ card, k: matchKey(card.name) }))
+    .filter(({ k }) => k && (contains(k, key) || contains(key, k)))
+    .sort((x, y) => y.k.length - x.k.length);
+  if (!scored.length) return null;
+  if (scored.length > 1 && scored[0].k.length === scored[1].k.length) return null;
+  return scored[0].card;
+}
+
 // Identificador estável do evento: agenda + UID (+ data, para cada ocorrência de evento repetido).
 export function eventKey(event) {
   const raw = String(event.id || "");
@@ -66,7 +84,8 @@ export function eventToSession(event) {
 
 // Atualiza os cards: liga cada sessão ao card que já a tem, senão a um card de nome parecido,
 // senão cria um card novo. Sessões que sumiram do Google saem. Devolve a mesma lista se nada mudou.
-export function syncSelfCareSessions(beauty, events, { newId, today = new Date().toISOString().slice(0, 10) }) {
+// relinked (opcional): recebe { name, from, date } de cada sessão movida de um card criado pela agenda para o seu card.
+export function syncSelfCareSessions(beauty, events, { newId, today = new Date().toISOString().slice(0, 10), relinked } = {}) {
   // a leitura da agenda só traz eventos dos últimos 30 dias: sessões antigas que saíram dessa janela continuam como feitas
   const keepBefore = (() => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 25); return d.toISOString().slice(0, 10); })();
   const list = Array.isArray(beauty) ? beauty : [];
@@ -80,11 +99,21 @@ export function syncSelfCareSessions(beauty, events, { newId, today = new Date()
   list.forEach((card) => (card.gcalSessions || []).forEach((session) => holder.set(session.key, card.id)));
   const assigned = new Map(list.map((card) => [card.id, []]));
   const created = [];
+  const byId = new Map(list.map((card) => [card.id, card]));
+  // card criado sozinho pela agenda e ainda intocado: a sessão pode ir para um card seu do mesmo procedimento
+  const untouchedAuto = (card) => card && card.gcalAuto && !card.userEdited && !(card.history || []).length;
   sessions.forEach((session) => {
     let cardId = holder.get(session.key);
+    if (cardId && assigned.has(cardId) && untouchedAuto(byId.get(cardId))) {
+      const mine = findCardForSession(list.filter((card) => !card.archived && !card.gcalAuto), session.title);
+      if (mine) {
+        if (Array.isArray(relinked)) relinked.push({ name: mine.name, from: byId.get(cardId).name, date: String(session.start || "").slice(0, 10) });
+        cardId = mine.id;
+      }
+    }
     if (!cardId || !assigned.has(cardId)) {
       const candidates = [...list.filter((card) => !card.archived), ...created];
-      cardId = candidates.find((card) => titlesMatch(card.name, session.title))?.id;
+      cardId = findCardForSession(candidates, session.title)?.id;
     }
     if (!cardId) {
       const card = {
