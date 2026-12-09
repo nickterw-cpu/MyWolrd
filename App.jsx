@@ -13,7 +13,7 @@ import { procedureHasFutureSession, procedureNextSession } from "./src/lib/proce
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceSubtitle, pieceTitle, referencedPhotoIds, removeLook, removePiece,
-  searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces,
+  searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces, dropWheringOriginals, importPhotoSources,
 } from "./src/lib/wardrobe.js";
 import {
   applyCardInvoiceChanges, financeEntriesForProcedure, financeSettingsFromEntries, financeSettingsSignature,
@@ -1673,14 +1673,18 @@ const GlobalStyle = () => (
     .cr-ward-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); margin-bottom: 16px; }
     .cr-ward-grid.is-picker { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; max-height: 52vh; overflow-y: auto; padding: 2px; margin: 0; }
     .cr-ward-grid.is-categories { grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); }
+    .cr-ward-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-left: auto; }
+    .cr-ward-import { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+    .cr-ward-import:hover { color: var(--ink); }
+    .cr-ward-import:disabled { cursor: default; opacity: 0.7; }
     .cr-ward-card { position: relative; min-width: 0; }
     .cr-ward-card-open, .cr-ward-cat, .cr-ward-album, .cr-ward-look-card {
       display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; min-width: 0; padding: 0; border: none;
       background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; position: relative;
     }
-    .cr-ward-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; background: #EFE8DE; display: block; }
-    .cr-ward-photo.is-empty { display: grid; place-items: center; color: var(--ink-soft); border: 1px dashed var(--line); }
-    .cr-ward-photo.is-contain { object-fit: contain; aspect-ratio: auto; background: transparent; border-radius: 6px; }
+    .cr-ward-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: contain; border-radius: 14px; background: #FFFFFF; border: 1px solid var(--line); padding: 8%; box-sizing: border-box; display: block; }
+    .cr-ward-photo.is-empty { padding: 0; display: grid; place-items: center; color: var(--ink-soft); border: 1px dashed var(--line); }
+    .cr-ward-photo.is-contain { object-fit: contain; aspect-ratio: auto; background: transparent; border: none; padding: 0; border-radius: 6px; }
     .cr-ward-photo.is-contain.is-empty { aspect-ratio: 4 / 5; background: #EFE8DE; }
     .cr-ward-card.is-selected .cr-ward-photo, .cr-ward-look-card.is-selected .cr-look-canvas { outline: 3px solid var(--clay); outline-offset: -3px; }
     .cr-ward-card-title { font-size: 13.5px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
@@ -1701,9 +1705,9 @@ const GlobalStyle = () => (
     .cr-ward-chip.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
     .cr-ward-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.15); flex: 0 0 auto; }
     .cr-ward-pics { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-    .cr-ward-pic { position: relative; width: 84px; height: 105px; border-radius: 10px; overflow: hidden; background: #EFE8DE; padding: 0; border: 2px solid transparent; flex: 0 0 auto; }
+    .cr-ward-pic { position: relative; width: 84px; height: 105px; border-radius: 10px; overflow: hidden; background: #FFFFFF; padding: 0; border: 2px solid transparent; flex: 0 0 auto; }
     .cr-ward-pic.is-on { border-color: var(--clay); }
-    .cr-ward-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cr-ward-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .cr-ward-pic > button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(33,29,26,0.75); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
     .cr-ward-pic.is-look { width: 110px; height: auto; background: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
     .cr-ward-pics.is-day .cr-ward-pic { width: 110px; height: 138px; }
@@ -1715,13 +1719,13 @@ const GlobalStyle = () => (
     .cr-ward-cat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
     .cr-ward-cat.is-empty { opacity: 0.6; }
     .cr-ward-cat-cover { display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #EFE8DE; color: var(--ink-soft); }
-    .cr-ward-cat-cover .cr-ward-photo { aspect-ratio: 1; border-radius: 0; }
+    .cr-ward-cat-cover .cr-ward-photo { aspect-ratio: 1; border-radius: 0; border: none; }
     .cr-ward-album-cover { display: grid; gap: 2px; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #EFE8DE; place-items: center; }
     .cr-ward-album-cover.n2, .cr-ward-album-cover.n3, .cr-ward-album-cover.n4 { grid-template-columns: 1fr 1fr; place-items: stretch; }
-    .cr-ward-album-cover .cr-ward-photo { aspect-ratio: auto; height: 100%; border-radius: 0; }
+    .cr-ward-album-cover .cr-ward-photo { aspect-ratio: auto; height: 100%; border-radius: 0; border: none; padding: 6%; }
     .cr-ward-album-cover.n3 > :first-child { grid-row: span 2; }
     .cr-ward-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-    .cr-ward-detail-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 16px; display: grid; place-items: center; }
+    .cr-ward-detail-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: contain; background: #FFFFFF; border: 1px solid var(--line); padding: 6%; box-sizing: border-box; border-radius: 16px; display: grid; place-items: center; }
     .cr-ward-facts { margin: 0; display: grid; gap: 0; }
     .cr-ward-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
     .cr-ward-facts dt { color: var(--ink-soft); }
@@ -12950,7 +12954,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
     let failed = false;
     setImporting({ done: 0, total: fresh.length });
     for (const item of fresh) {
-      const srcs = (Array.isArray(item.photos) ? item.photos : []).filter((src) => typeof src === "string" && src.startsWith("data:image/"));
+      const srcs = importPhotoSources(item);
       const ids = srcs.length ? await savePhotos(srcs) : [];
       if (ids === null) { failed = true; break; }
       done.push({ ...item, id: uid(), photos: ids, createdAt: item.createdAt || new Date().toISOString() });
@@ -13029,12 +13033,12 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
           <h1 className="cr-h1 cr-serif">Armário digital</h1>
           <p className="cr-sub">{pieces.length === 1 ? "1 peça" : `${pieces.length} peças`} · {favorites.length === 1 ? "1 favorita" : `${favorites.length} favoritas`}</p>
         </div>
-        <div className="cr-row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="cr-btn" disabled={!!importing} onClick={() => importInput.current?.click()}>
-            <Upload size={14} /> {importing ? `Importando ${importing.done}/${importing.total}…` : "Importar"}
+        <div className="cr-ward-head-actions">
+          <button type="button" className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Peça</button>
+          <button type="button" className="cr-ward-import" disabled={!!importing} onClick={() => importInput.current?.click()} title="Importar peças de um arquivo">
+            <Upload size={12} /> {importing ? `${importing.done}/${importing.total}` : "Importar"}
           </button>
           <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; importPieces(f); }} />
-          <button type="button" className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Peça</button>
         </div>
       </div>
       <div className="cr-tabbar" role="tablist" aria-label="Seções do armário">
@@ -13589,11 +13593,20 @@ export default function App({ onSignOut }) {
       setGcalState(normalizeGcal(gcalSaved));
       setFitnessState(normalizeFitness(fitnessSaved)); fitnessRef.current = normalizeFitness(fitnessSaved);
       setFitnessMediaState(normalizeFitnessMedia(fitnessMediaSaved)); fitnessMediaRef.current = normalizeFitnessMedia(fitnessMediaSaved);
-      { const w = normalizeWardrobe(wardrobeSaved);
+      { let w = normalizeWardrobe(wardrobeSaved);
+        let wardrobeValue = wardrobeSaved;
+        // Peças vindas do Whering: tira (uma vez) a segunda foto, que veio com fundo preto; só apaga depois de salvar.
+        if (!w.wheringOriginalsRemoved && w.pieces.some((p) => String(p.sourceId || "").startsWith("whering:"))) {
+          const cleaned = dropWheringOriginals(w);
+          if (await storageSet(KEYS.wardrobe, cleaned.data) !== false) {
+            w = cleaned.data; wardrobeValue = cleaned.data;
+            cleaned.photoIds.forEach((id) => { Promise.resolve(storageDelete(WARDROBE_PHOTO_KEY(id))).catch((error) => console.error("Falha ao apagar foto do armário", error)); });
+          }
+        }
         const ids = Array.from(new Set(referencedPhotoIds(w)));
         const srcs = await Promise.all(ids.map((id) => withTimeout(storageGet(WARDROBE_PHOTO_KEY(id), null), null)));
         const map = {}; ids.forEach((id, i) => { if (srcs[i]) map[id] = srcs[i]; });
-        wardrobeRef.current = wardrobeSaved; setWardrobeState(wardrobeSaved);
+        wardrobeRef.current = wardrobeValue; setWardrobeState(wardrobeValue);
         wardrobePhotosRef.current = map; setWardrobePhotosState(map); }
       setStudyAreasState(finalStudyAreas);
       setPagesState(pgs || []); setPlacesState(plc || []); setInvestmentsState(inv || []);

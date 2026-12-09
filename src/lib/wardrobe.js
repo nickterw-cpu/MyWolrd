@@ -39,6 +39,7 @@ export function normalizeWardrobe(raw) {
     looks: arr(raw.looks).map((l) => ({ ...l, items: arr(l.items) })),
     days: raw.days && typeof raw.days === "object" ? raw.days : {},
     stores: Array.isArray(raw.stores) ? raw.stores : base.stores,
+    ...(raw.wheringOriginalsRemoved ? { wheringOriginalsRemoved: true } : {}),
   };
 }
 
@@ -173,4 +174,24 @@ export function mergeImportedPieces(data, pieces) {
   const stores = [...data.stores];
   fresh.forEach((p) => { if (p.store && !stores.includes(p.store)) stores.push(p.store); });
   return { ...data, pieces: [...data.pieces, ...fresh], stores };
+}
+
+const isWhering = (p) => String(p?.sourceId || "").startsWith("whering:");
+
+// Fotos de um item do arquivo de importação: do Whering vale só o recorte (a original veio com fundo preto).
+export function importPhotoSources(item) {
+  const srcs = arr(item?.photos).filter((src) => typeof src === "string" && src.startsWith("data:image/"));
+  return isWhering(item) ? srcs.slice(0, 1) : srcs;
+}
+
+// Limpeza única das peças já importadas do Whering: tira a segunda foto (original com fundo preto).
+export function dropWheringOriginals(data) {
+  if (data.wheringOriginalsRemoved) return { data, photoIds: [] };
+  const photoIds = [];
+  const pieces = data.pieces.map((p) => {
+    if (!isWhering(p) || p.photos.length < 2) return p;
+    photoIds.push(...p.photos.slice(1));
+    return { ...p, photos: p.photos.slice(0, 1) };
+  });
+  return { data: { ...data, pieces, wheringOriginalsRemoved: true }, photoIds };
 }

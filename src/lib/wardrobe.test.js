@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   arrangeLookItems, emptyWardrobe, facetOptions, monthGrid, normalizeWardrobe, pieceSubtitle, pieceTitle,
   referencedPhotoIds, removeLook, removePiece, searchPieces, setDayEntry, toggleInList,
-  parseWardrobeImport, piecesToImport, mergeImportedPieces, normalizePiece,
+  parseWardrobeImport, piecesToImport, mergeImportedPieces, normalizePiece, dropWheringOriginals, importPhotoSources,
 } from "./wardrobe.js";
 
 const piece = (o) => ({ id: o.id, name: "", category: "Blusas", store: "", brand: "", size: "", fabric: "", colors: [], occasions: [], care: [], photos: [], favorite: false, ...o });
@@ -148,5 +148,36 @@ describe("importação de peças", () => {
     expect(out.stores.filter((s) => s === "Renner")).toHaveLength(1);
     expect(out.stores).toContain("Código Girls");
     expect(mergeImportedPieces(out, [{ id: "n3", sourceId: "whering:a" }]).pieces).toHaveLength(3);
+  });
+});
+
+describe("fotos originais do Whering (fundo preto)", () => {
+  const data = {
+    ...emptyWardrobe(),
+    pieces: [
+      normalizePiece({ id: "1", sourceId: "whering:a", photos: ["recorte", "original"] }),
+      normalizePiece({ id: "2", sourceId: "whering:b", photos: ["so-recorte"] }),
+      normalizePiece({ id: "3", photos: ["minha1", "minha2"] }),
+    ],
+  };
+
+  it("deixa só a foto recortada nas peças do Whering e devolve as fotos a apagar", () => {
+    const { data: out, photoIds } = dropWheringOriginals(data);
+    expect(out.pieces.map((p) => p.photos)).toEqual([["recorte"], ["so-recorte"], ["minha1", "minha2"]]);
+    expect(photoIds).toEqual(["original"]);
+  });
+
+  it("roda uma vez só: depois, fotos que você acrescentar ficam", () => {
+    const once = dropWheringOriginals(data).data;
+    expect(normalizeWardrobe(once).wheringOriginalsRemoved).toBe(true);
+    const later = { ...once, pieces: once.pieces.map((p) => (p.id === "1" ? { ...p, photos: ["recorte", "nova"] } : p)) };
+    const again = dropWheringOriginals(normalizeWardrobe(later));
+    expect(again.photoIds).toEqual([]);
+    expect(again.data.pieces[0].photos).toEqual(["recorte", "nova"]);
+  });
+
+  it("peças importadas depois chegam só com a foto recortada", () => {
+    expect(importPhotoSources({ sourceId: "whering:x", photos: ["data:image/webp;base64,A", "data:image/jpeg;base64,B"] })).toEqual(["data:image/webp;base64,A"]);
+    expect(importPhotoSources({ sourceId: "outro:x", photos: ["data:image/png;base64,A", "data:image/jpeg;base64,B", "http://x"] })).toHaveLength(2);
   });
 });
