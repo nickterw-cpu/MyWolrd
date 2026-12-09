@@ -12,7 +12,7 @@ import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
 import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
-  facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceSubtitle, pieceTitle, referencedPhotoIds, removeLook, removePiece,
+  facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceTitle, referencedPhotoIds, removeLook, removePiece,
   searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces, dropWheringOriginals, importPhotoSources,
 } from "./src/lib/wardrobe.js";
 import {
@@ -12553,8 +12553,8 @@ function PieceCard({ piece, photos, onOpen, onFavorite, selected, selectable }) 
       <button type="button" className="cr-ward-card-open" onClick={onOpen} aria-pressed={selectable ? !!selected : undefined}
         aria-label={selectable ? `${selected ? "Desmarcar" : "Escolher"} ${pieceTitle(piece)}` : `Abrir ${pieceTitle(piece)}`}>
         <PiecePhoto piece={piece} photos={photos} />
-        <span className="cr-ward-card-title">{pieceTitle(piece)}</span>
-        {pieceSubtitle(piece) && <span className="cr-ward-card-sub">{pieceSubtitle(piece)}</span>}
+        {/* Só a foto; o nome aparece apenas em peça sem foto, para ela não ficar sem identificação. */}
+        {!(piece.photos || []).some((id) => photos[id]) && <span className="cr-ward-card-title">{pieceTitle(piece)}</span>}
       </button>
       {selectable && selected && <span className="cr-ward-check" aria-hidden="true"><Check size={14} /></span>}
       {onFavorite && (
