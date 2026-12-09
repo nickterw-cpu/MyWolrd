@@ -11,6 +11,11 @@ import { cleanSelfCareTitle, syncSelfCareSessions } from "./src/lib/selfCareSync
 import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
 import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
 import {
+  WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
+  facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceSubtitle, pieceTitle, referencedPhotoIds, removeLook, removePiece,
+  searchPieces, setDayEntry, toggleInList,
+} from "./src/lib/wardrobe.js";
+import {
   applyCardInvoiceChanges, financeEntriesForProcedure, financeSettingsFromEntries, financeSettingsSignature,
   materializeFinanceEntries, procedureFinanceForm, procedureSignatureExtra,
 } from "./src/lib/financeEntries.js";
@@ -32,7 +37,8 @@ import {
   Plus, Trash2, Pencil, X, Check, Search, Download, Upload, Sparkles, Flame, ChevronLeft, ChevronRight,
   GraduationCap, Briefcase, Sparkle, Image as ImageIcon, BookHeart, SearchCheck, Compass,
   HardDrive, Mail, FileText, BookOpen, ShoppingBag, ShoppingCart, Heart, Bot, Palette, ListChecks,
-  Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell
+  Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell,
+  Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -69,7 +75,10 @@ const KEYS = {
   gcal: "central:gcal",
   fitness: "central:fitness",
   fitnessMedia: "central:fitness-media",
+  wardrobe: "central:wardrobe",
 };
+// cada foto do armário fica num registro próprio: salvar uma peça não reenvia as fotos de todas
+const WARDROBE_PHOTO_KEY = (id) => `central:wardrobe-photo:${id}`;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const todayStr = () => localDateStr();
@@ -1661,6 +1670,95 @@ const GlobalStyle = () => (
     .cr-collapse-arrow { flex: 0 0 auto; transform: rotate(-90deg); transition: transform .2s ease; }
     .cr-collapse-arrow.is-open { transform: rotate(0deg); }
     @media (prefers-reduced-motion: reduce) { .cr-collapse-arrow { transition: none; } }
+    .cr-ward-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); margin-bottom: 16px; }
+    .cr-ward-grid.is-picker { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; max-height: 52vh; overflow-y: auto; padding: 2px; margin: 0; }
+    .cr-ward-grid.is-categories { grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); }
+    .cr-ward-card { position: relative; min-width: 0; }
+    .cr-ward-card-open, .cr-ward-cat, .cr-ward-album, .cr-ward-look-card {
+      display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; min-width: 0; padding: 0; border: none;
+      background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; position: relative;
+    }
+    .cr-ward-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; background: #EFE8DE; display: block; }
+    .cr-ward-photo.is-empty { display: grid; place-items: center; color: var(--ink-soft); border: 1px dashed var(--line); }
+    .cr-ward-photo.is-contain { object-fit: contain; aspect-ratio: auto; background: transparent; border-radius: 6px; }
+    .cr-ward-photo.is-contain.is-empty { aspect-ratio: 4 / 5; background: #EFE8DE; }
+    .cr-ward-card.is-selected .cr-ward-photo, .cr-ward-look-card.is-selected .cr-look-canvas { outline: 3px solid var(--clay); outline-offset: -3px; }
+    .cr-ward-card-title { font-size: 13.5px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
+    .cr-ward-card-sub { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+    .cr-ward-fav, .cr-ward-check {
+      position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+      border: none; background: rgba(251, 248, 242, 0.92); color: var(--ink); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+    }
+    .cr-ward-fav.is-on { color: var(--clay); }
+    .cr-ward-check { background: var(--clay); color: #fff; cursor: default; pointer-events: none; }
+    .cr-ward-label { display: block; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; font-weight: 600; }
+    .cr-ward-label span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+    .cr-ward-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .cr-ward-chip {
+      display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; color: var(--ink);
+      border-radius: 100px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-family: inherit; min-height: 34px;
+    }
+    .cr-ward-chip.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .cr-ward-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.15); flex: 0 0 auto; }
+    .cr-ward-pics { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .cr-ward-pic { position: relative; width: 84px; height: 105px; border-radius: 10px; overflow: hidden; background: #EFE8DE; padding: 0; border: 2px solid transparent; flex: 0 0 auto; }
+    .cr-ward-pic.is-on { border-color: var(--clay); }
+    .cr-ward-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cr-ward-pic > button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(33,29,26,0.75); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+    .cr-ward-pic.is-look { width: 110px; height: auto; background: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+    .cr-ward-pics.is-day .cr-ward-pic { width: 110px; height: 138px; }
+    .cr-ward-pics.is-day .cr-ward-pic.is-look { height: auto; }
+    .cr-ward-search { position: relative; flex: 1 1 220px; min-width: 0; }
+    .cr-ward-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-soft); }
+    .cr-ward-search .cr-input { padding-left: 34px; border-radius: 100px; min-height: 40px; }
+    .cr-ward-wide { width: 100%; justify-content: center; min-height: 44px; border-radius: 100px; margin-top: 6px; }
+    .cr-ward-cat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+    .cr-ward-cat.is-empty { opacity: 0.6; }
+    .cr-ward-cat-cover { display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #EFE8DE; color: var(--ink-soft); }
+    .cr-ward-cat-cover .cr-ward-photo { aspect-ratio: 1; border-radius: 0; }
+    .cr-ward-album-cover { display: grid; gap: 2px; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #EFE8DE; place-items: center; }
+    .cr-ward-album-cover.n2, .cr-ward-album-cover.n3, .cr-ward-album-cover.n4 { grid-template-columns: 1fr 1fr; place-items: stretch; }
+    .cr-ward-album-cover .cr-ward-photo { aspect-ratio: auto; height: 100%; border-radius: 0; }
+    .cr-ward-album-cover.n3 > :first-child { grid-row: span 2; }
+    .cr-ward-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+    .cr-ward-detail-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 16px; display: grid; place-items: center; }
+    .cr-ward-facts { margin: 0; display: grid; gap: 0; }
+    .cr-ward-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .cr-ward-facts dt { color: var(--ink-soft); }
+    .cr-ward-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+    .cr-ward-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .cr-ward-actions .cr-btn { flex: 1 1 120px; justify-content: center; }
+    .cr-look-canvas { position: relative; width: 100%; aspect-ratio: 4 / 5; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; touch-action: none; margin-bottom: 12px; }
+    .cr-look-canvas.is-readonly { margin: 0; touch-action: auto; pointer-events: none; }
+    .cr-look-item { position: absolute; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+    .cr-look-item:active { cursor: grabbing; }
+    .cr-look-item.is-selected { outline: 2px solid var(--clay); outline-offset: 3px; border-radius: 6px; }
+    .cr-look-item .cr-ward-photo { pointer-events: none; }
+    .cr-look-canvas { max-width: 520px; margin-left: auto; margin-right: auto; }
+    .cr-look-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; max-width: 520px; margin: 0 auto; }
+    .cr-look-tools[aria-disabled="true"] { opacity: 0.55; }
+    .cr-look-tools input[type=range] { flex: 1; accent-color: var(--clay); }
+    .cr-ward-look-card .cr-look-canvas { max-width: none; }
+    .cr-ward-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0 auto 14px; max-width: 760px; }
+    .cr-ward-cal-head { font-size: 11px; letter-spacing: 1px; color: var(--ink-soft); text-align: center; padding: 4px 0; }
+    .cr-ward-day {
+      position: relative; aspect-ratio: 3 / 4; min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: 10px;
+      padding: 0; overflow: hidden; cursor: pointer; font: inherit; color: inherit;
+    }
+    .cr-ward-day.is-out { opacity: 0.4; }
+    .cr-ward-day.is-today { border-color: var(--clay); box-shadow: inset 0 0 0 1px var(--clay); }
+    .cr-ward-day-num { position: absolute; top: 4px; left: 6px; font-size: 11.5px; font-weight: 600; z-index: 2; }
+    .cr-ward-day.is-today .cr-ward-day-num { background: var(--clay); color: #fff; border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; left: 4px; top: 3px; }
+    .cr-ward-day > img, .cr-ward-day > .cr-look-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: none; border-radius: 0; aspect-ratio: auto; max-width: none; }
+    .cr-ward-day-more { position: absolute; right: 4px; bottom: 4px; font-size: 10.5px; background: rgba(33,29,26,0.75); color: #fff; border-radius: 100px; padding: 1px 6px; z-index: 2; }
+    @media (max-width: 640px) {
+      .cr-ward-detail { grid-template-columns: 1fr; gap: 14px; }
+      .cr-ward-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .cr-ward-grid.is-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .cr-ward-cal { gap: 3px; }
+      .cr-ward-day { border-radius: 7px; }
+      .cr-ward-cal-head { font-size: 9.5px; letter-spacing: 0; }
+    }
     .cr-star-clear { padding: 2px 8px; min-height: 0; font-size: 12px; color: var(--ink-soft); gap: 3px; margin-left: 4px; }
     .cr-finance-link-badge { display: inline-flex; vertical-align: 1px; margin-left: 6px; color: var(--ink-soft); }
     .cr-proc-alerts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin: 14px 0 4px; }
@@ -12375,6 +12473,743 @@ function PersonalDevModal({ item, onSave, onClose }) {
 /* APP ROOT                                                                */
 /* ---------------------------------------------------------------------- */
 
+/* ------------------------------------------------------------------------ */
+/* ARMÁRIO DIGITAL — peças com fotos e ficha completa, álbuns, looks e      */
+/* calendário dos looks do dia. Fotos ficam guardadas à parte (uma por      */
+/* registro) para o armário não ficar pesado a cada alteração.              */
+/* ------------------------------------------------------------------------ */
+const WARDROBE_TABS = [
+  { id: "armario", label: "Armário", icon: Shirt },
+  { id: "categorias", label: "Categorias", icon: LayoutGrid },
+  { id: "albuns", label: "Álbuns", icon: Images },
+  { id: "calendario", label: "Calendário", icon: CalendarDays },
+  { id: "looks", label: "Looks", icon: Layers },
+  { id: "favoritos", label: "Favoritos", icon: Heart },
+];
+const WARDROBE_FACETS = [["category", "Categoria"], ["color", "Cor"], ["size", "Tamanho"], ["fabric", "Tecido"], ["store", "Loja"], ["occasion", "Ocasião"]];
+const WARDROBE_COLOR_HEX = Object.fromEntries(WARDROBE_COLORS);
+const WEEKDAYS_SHORT = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
+const MONTHS_PT = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const fmtDayLong = (date) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
+};
+
+// Lê as fotos escolhidas (galeria ou câmera) já comprimidas.
+async function readWardrobeFiles(fileList) {
+  const files = Array.from(fileList || []).filter((file) => /^image\//.test(file.type) || !file.type);
+  const out = [];
+  for (const file of files) {
+    try { out.push(await compressImageFile(file, 1000, 0.78)); } catch { notify("Não consegui ler uma das fotos."); }
+  }
+  return out;
+}
+
+function PhotoButtons({ onPhotos, galleryLabel = "Galeria", multiple = true }) {
+  const galleryRef = useRef(null);
+  const cameraRef = useRef(null);
+  const pick = async (event) => { const list = await readWardrobeFiles(event.target.files); event.target.value = ""; if (list.length) onPhotos(list); };
+  return (
+    <>
+      <button type="button" className="cr-btn" onClick={() => galleryRef.current?.click()}><ImagePlus size={15} /> {galleryLabel}</button>
+      <button type="button" className="cr-btn" onClick={() => cameraRef.current?.click()}><Camera size={15} /> Câmera</button>
+      <input ref={galleryRef} type="file" accept="image/*" multiple={multiple} hidden onChange={pick} />
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
+    </>
+  );
+}
+
+function WardrobeChips({ options, value, onChange, multiple = false, swatches = false, label }) {
+  const selected = multiple ? value || [] : value ? [value] : [];
+  return (
+    <div className="cr-ward-chips" role="group" aria-label={label}>
+      {options.map((option) => {
+        const on = selected.includes(option);
+        return (
+          <button key={option} type="button" className={`cr-ward-chip ${on ? "is-on" : ""}`} aria-pressed={on}
+            onClick={() => onChange(multiple ? toggleInList(selected, option) : on ? "" : option)}>
+            {swatches && <span className="cr-ward-swatch" style={{ background: WARDROBE_COLOR_HEX[option] || "#ddd" }} aria-hidden="true" />}
+            {option}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PiecePhoto({ piece, photos, className = "" }) {
+  const src = piece && (piece.photos || []).map((id) => photos[id]).find(Boolean);
+  if (src) return <img className={`cr-ward-photo ${className}`} src={src} alt={pieceTitle(piece)} loading="lazy" draggable={false} />;
+  return <div className={`cr-ward-photo is-empty ${className}`} aria-hidden="true"><Shirt size={28} /></div>;
+}
+
+function PieceCard({ piece, photos, onOpen, onFavorite, selected, selectable }) {
+  return (
+    <div className={`cr-ward-card ${selected ? "is-selected" : ""}`}>
+      <button type="button" className="cr-ward-card-open" onClick={onOpen} aria-pressed={selectable ? !!selected : undefined}
+        aria-label={selectable ? `${selected ? "Desmarcar" : "Escolher"} ${pieceTitle(piece)}` : `Abrir ${pieceTitle(piece)}`}>
+        <PiecePhoto piece={piece} photos={photos} />
+        <span className="cr-ward-card-title">{pieceTitle(piece)}</span>
+        {pieceSubtitle(piece) && <span className="cr-ward-card-sub">{pieceSubtitle(piece)}</span>}
+      </button>
+      {selectable && selected && <span className="cr-ward-check" aria-hidden="true"><Check size={14} /></span>}
+      {onFavorite && (
+        <button type="button" className={`cr-ward-fav ${piece.favorite ? "is-on" : ""}`} aria-pressed={piece.favorite}
+          aria-label={piece.favorite ? "Tirar dos favoritos" : "Favoritar"} title={piece.favorite ? "Tirar dos favoritos" : "Favoritar"}
+          onClick={() => onFavorite(piece)}>
+          <Heart size={16} fill={piece.favorite ? "currentColor" : "none"} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PieceGrid({ pieces, photos, onOpen, onFavorite }) {
+  return (
+    <div className="cr-ward-grid">
+      {pieces.map((piece) => <PieceCard key={piece.id} piece={piece} photos={photos} onOpen={() => onOpen(piece)} onFavorite={onFavorite} />)}
+    </div>
+  );
+}
+
+// Escolher peças (álbum ou look): busca e marcação de várias.
+function PiecePickerModal({ title = "Peças do armário", pieces, photos, initial = [], onDone, onClose }) {
+  const [chosen, setChosen] = useState(initial);
+  const [query, setQuery] = useState("");
+  const list = searchPieces(pieces, query);
+  return (
+    <Modal size="small" title={title} onClose={onClose}>
+      <p className="cr-sub" style={{ margin: "-6px 0 10px" }}>{chosen.length === 1 ? "1 selecionada" : `${chosen.length} selecionadas`}</p>
+      <input className="cr-input" placeholder="Buscar peça" aria-label="Buscar peças" value={query} onChange={(e) => setQuery(e.target.value)} style={{ marginBottom: 12 }} />
+      {pieces.length === 0 && <p className="cr-empty">Cadastre peças no armário primeiro.</p>}
+      <div className="cr-ward-grid is-picker">
+        {list.map((piece) => (
+          <PieceCard key={piece.id} piece={piece} photos={photos} selectable selected={chosen.includes(piece.id)}
+            onOpen={() => setChosen(toggleInList(chosen, piece.id))} />
+        ))}
+      </div>
+      <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 14 }} onClick={() => onDone(chosen)}>Concluir seleção</button>
+    </Modal>
+  );
+}
+
+function StoresEditorModal({ stores, onSave, onClose }) {
+  const [rows, setRows] = useState(stores.map((name) => ({ from: name, name })));
+  const save = () => {
+    const seen = new Set();
+    const next = [];
+    const renames = {};
+    rows.forEach((row) => {
+      const name = row.name.trim();
+      if (!name || seen.has(name.toLowerCase())) return;
+      seen.add(name.toLowerCase());
+      next.push(name);
+      if (row.from && row.from !== name) renames[row.from] = name;
+    });
+    onSave(next, renames);
+  };
+  return (
+    <Modal size="small" title="Editar lojas" onClose={onClose}>
+      <div style={{ display: "grid", gap: 6 }}>
+        {rows.map((row, index) => (
+          <div className="cr-row" key={index} style={{ gap: 4 }}>
+            <input className="cr-input" aria-label="Nome da loja" value={row.name} onChange={(e) => setRows(rows.map((r, i) => (i === index ? { ...r, name: e.target.value } : r)))} />
+            <button type="button" className="cr-btn ghost danger" aria-label={`Excluir ${row.name}`} onClick={() => setRows(rows.filter((_, i) => i !== index))}><Trash2 size={14} /></button>
+          </div>
+        ))}
+      </div>
+      <p className="cr-sub" style={{ margin: "8px 0 12px", fontSize: 12.5 }}>Excluir uma loja da lista não apaga a loja das peças já cadastradas.</p>
+      <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+        <button type="button" className="cr-btn" onClick={() => setRows([...rows, { from: "", name: "" }])}><Plus size={14} /> Nova loja</button>
+        <button type="button" className="cr-btn primary" onClick={save}>Salvar lojas</button>
+      </div>
+    </Modal>
+  );
+}
+
+function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose }) {
+  const [form, setForm] = useState(() => normalizePiece(item || { category: "Blusas" }));
+  // fotos: as já guardadas (id) e as novas (src) até salvar
+  const [pics, setPics] = useState(() => (item?.photos || []).map((id) => ({ id, src: photos[id] })).filter((p) => p.src));
+  const [newStore, setNewStore] = useState(null);
+  const [editStores, setEditStores] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const set = (patch) => setForm((current) => ({ ...current, ...patch }));
+  const field = (label, control, hint) => (
+    <div className="cr-field"><label className="cr-ward-label">{label}{hint && <span> · {hint}</span>}</label>{control}</div>
+  );
+  const addStore = () => {
+    const name = (newStore || "").trim();
+    if (!name) { setNewStore(null); return; }
+    if (!stores.some((s) => s.toLowerCase() === name.toLowerCase())) onSaveStores([...stores, name], {});
+    set({ store: stores.find((s) => s.toLowerCase() === name.toLowerCase()) || name });
+    setNewStore(null);
+  };
+  const submit = async () => {
+    setSaving(true);
+    try { await onSave(form, pics); } finally { setSaving(false); }
+  };
+  return (
+    <Modal title={item ? "Editar peça" : "Nova peça"} onClose={onClose}>
+      <p className="cr-sub" style={{ marginTop: -6 }}>Preencha apenas as informações que quiser.</p>
+      {field("Fotos da peça", (
+        <>
+          {pics.length > 0 && (
+            <div className="cr-ward-pics">
+              {pics.map((pic, index) => (
+                <div className="cr-ward-pic" key={pic.id || index}>
+                  <img src={pic.src} alt="" />
+                  <button type="button" aria-label="Remover foto" onClick={() => setPics(pics.filter((_, i) => i !== index))}><X size={13} /></button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="cr-row" style={{ flexWrap: "wrap", gap: 6 }}><PhotoButtons galleryLabel="Galeria" onPhotos={(list) => setPics([...pics, ...list.map((src) => ({ src }))])} /></div>
+        </>
+      ), "galeria ou câmera")}
+      {field("Nome da peça", <input className="cr-input" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ex.: Blusa de linho" />, "opcional")}
+      {field("Categoria", (
+        <select className="cr-select" value={form.category} onChange={(e) => set({ category: e.target.value })}>
+          {[...WARDROBE_CATEGORIES, ...(WARDROBE_CATEGORIES.includes(form.category) ? [] : [form.category])].map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      ))}
+      {field("Loja", (
+        <>
+          <WardrobeChips label="Loja" options={[...stores, ...(form.store && !stores.includes(form.store) ? [form.store] : [])]} value={form.store} onChange={(store) => set({ store })} />
+          <div className="cr-row" style={{ flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+            {newStore === null ? (
+              <button type="button" className="cr-btn" onClick={() => setNewStore("")}><Plus size={14} /> Nova loja</button>
+            ) : (
+              <>
+                <input className="cr-input" style={{ flex: "1 1 160px", width: "auto" }} autoFocus aria-label="Nome da nova loja" value={newStore}
+                  onChange={(e) => setNewStore(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addStore(); } }} />
+                <button type="button" className="cr-btn primary" onClick={addStore}>Adicionar</button>
+              </>
+            )}
+            <button type="button" className="cr-btn ghost" onClick={() => setEditStores(true)}><Pencil size={13} /> Editar lojas</button>
+          </div>
+        </>
+      ), "selecione, crie ou edite")}
+      {field("Marca", <input className="cr-input" value={form.brand} onChange={(e) => set({ brand: e.target.value })} />)}
+      {field("Link da peça", <input className="cr-input" type="url" value={form.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" />, "opcional")}
+      {field("Tamanho", <WardrobeChips label="Tamanho" options={[...WARDROBE_SIZES, ...(form.size && !WARDROBE_SIZES.includes(form.size) ? [form.size] : [])]} value={form.size} onChange={(size) => set({ size })} />)}
+      {field("Tecido / composição", (
+        <>
+          <WardrobeChips label="Tecido" options={WARDROBE_FABRICS} value={WARDROBE_FABRICS.includes(form.fabric) ? form.fabric : ""} onChange={(fabric) => set({ fabric })} />
+          <input className="cr-input" style={{ marginTop: 6 }} placeholder="Ou escreva a composição (ex.: 95% algodão, 5% elastano)"
+            value={WARDROBE_FABRICS.includes(form.fabric) ? "" : form.fabric} onChange={(e) => set({ fabric: e.target.value })} aria-label="Composição" />
+        </>
+      ))}
+      {field("Cor", <WardrobeChips label="Cor" multiple swatches options={WARDROBE_COLORS.map(([name]) => name)} value={form.colors} onChange={(colors) => set({ colors })} />, "uma ou mais")}
+      {field("Ocasião", <WardrobeChips label="Ocasião" multiple options={WARDROBE_OCCASIONS} value={form.occasions} onChange={(occasions) => set({ occasions })} />, "opcional")}
+      <div className="cr-row" style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 160px" }}>{field("Preço", <input className="cr-input" inputMode="decimal" value={form.price} onChange={(e) => set({ price: e.target.value })} placeholder="R$" />, "opcional")}</div>
+        <div style={{ flex: "1 1 160px" }}>{field("Data da compra", <input className="cr-input" type="date" value={form.purchaseDate} onChange={(e) => set({ purchaseDate: e.target.value })} />, "opcional")}</div>
+      </div>
+      {field("Comentários", <textarea className="cr-textarea" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />, "opcional")}
+      {field("Cuidados", <WardrobeChips label="Cuidados" multiple options={WARDROBE_CARE.map(([, label]) => label)} value={form.care} onChange={(care) => set({ care })} />, "símbolos da etiqueta")}
+      <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={saving} onClick={submit}>
+        <Check size={15} /> {saving ? "Salvando…" : "Salvar peça"}
+      </button>
+      {editStores && <StoresEditorModal stores={stores} onClose={() => setEditStores(false)}
+        onSave={(next, renames) => { onSaveStores(next, renames); if (renames[form.store]) set({ store: renames[form.store] }); setEditStores(false); }} />}
+    </Modal>
+  );
+}
+
+function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, onDelete, onClose }) {
+  const srcs = piece.photos.map((id) => photos[id]).filter(Boolean);
+  const [main, setMain] = useState(0);
+  const inAlbums = albums.filter((a) => a.pieceIds.includes(piece.id)).map((a) => a.name);
+  const inLooks = looks.filter((l) => l.items.some((i) => i.pieceId === piece.id)).map((l) => l.name || "Look");
+  const rows = [
+    ["Categoria", piece.category], ["Loja", piece.store], ["Marca", piece.brand], ["Tamanho", piece.size],
+    ["Cor", piece.colors.join(", ")], ["Tecido", piece.fabric], ["Ocasião", piece.occasions.join(", ")],
+    ["Preço", piece.price ? fmtBRL(Number(String(piece.price).replace(/\./g, "").replace(",", ".")) || 0) : ""],
+    ["Data da compra", piece.purchaseDate ? fmtDateBR(piece.purchaseDate) : ""],
+    ["Álbuns", inAlbums.join(", ")], ["Looks", inLooks.join(", ")],
+  ].filter(([, v]) => v);
+  return (
+    <Modal title={pieceTitle(piece)} onClose={onClose}>
+      <div className="cr-ward-detail">
+        <div>
+          {srcs.length ? <img className="cr-ward-detail-photo" src={srcs[Math.min(main, srcs.length - 1)]} alt={pieceTitle(piece)} />
+            : <div className="cr-ward-photo is-empty cr-ward-detail-photo"><Shirt size={40} /></div>}
+          {srcs.length > 1 && (
+            <div className="cr-ward-pics" style={{ marginTop: 8 }}>
+              {srcs.map((src, index) => (
+                <button key={index} type="button" className={`cr-ward-pic ${index === main ? "is-on" : ""}`} onClick={() => setMain(index)} aria-label={`Foto ${index + 1}`}><img src={src} alt="" /></button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div>
+          <dl className="cr-ward-facts">
+            {rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd>{v}</dd></div>))}
+          </dl>
+          {piece.link && <p style={{ margin: "10px 0" }}><button type="button" className="cr-btn" onClick={() => openExternalLink(siteUrl(piece.link))}><ExternalLink size={14} /> Ver a peça na loja</button></p>}
+          {piece.notes && <p style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{piece.notes}</p>}
+          {piece.care.length > 0 && (
+            <>
+              <p className="cr-ward-label" style={{ marginTop: 14 }}>Cuidados</p>
+              <div className="cr-ward-chips">{piece.care.map((c) => <span key={c} className="cr-chip">{c}</span>)}</div>
+            </>
+          )}
+          <div className="cr-ward-actions">
+            <button type="button" className="cr-btn" aria-pressed={piece.favorite} onClick={() => onFavorite(piece)}>
+              <Heart size={15} fill={piece.favorite ? "currentColor" : "none"} /> {piece.favorite ? "Favorita" : "Favoritar"}
+            </button>
+            <button type="button" className="cr-btn" onClick={onEdit}><Pencil size={14} /> Editar</button>
+            <button type="button" className="cr-btn danger" onClick={onDelete}><Trash2 size={14} /> Excluir</button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Tela do look: posições e tamanho em fração da tela, então o mesmo look aparece igual em qualquer tamanho.
+function LookCanvas({ items, pieces, photos, selected, onSelect, onChange, readOnly = false }) {
+  const ref = useRef(null);
+  const drag = useRef(null);
+  const byId = useMemo(() => new Map(pieces.map((p) => [p.id, p])), [pieces]);
+  const down = (event, item) => {
+    if (readOnly) return;
+    event.preventDefault();
+    onSelect?.(item.pieceId);
+    const rect = ref.current.getBoundingClientRect();
+    drag.current = { id: item.pieceId, startX: event.clientX, startY: event.clientY, x: item.x, y: item.y, rect };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const move = (event) => {
+    const d = drag.current;
+    if (!d) return;
+    const x = Math.min(1, Math.max(0, d.x + (event.clientX - d.startX) / d.rect.width));
+    const y = Math.min(1, Math.max(0, d.y + (event.clientY - d.startY) / d.rect.height));
+    onChange?.(d.id, { x: +x.toFixed(4), y: +y.toFixed(4) });
+  };
+  const up = () => { drag.current = null; };
+  return (
+    <div ref={ref} className={`cr-look-canvas ${readOnly ? "is-readonly" : ""}`} onPointerDown={(e) => { if (!readOnly && e.target === e.currentTarget) onSelect?.(null); }}>
+      {[...items].sort((a, b) => (a.z || 0) - (b.z || 0)).map((item) => {
+        const piece = byId.get(item.pieceId);
+        if (!piece) return null;
+        return (
+          <div key={item.pieceId} className={`cr-look-item ${selected === item.pieceId ? "is-selected" : ""}`}
+            style={{ left: `${item.x * 100}%`, top: `${item.y * 100}%`, width: `${item.w * 100}%`, transform: `translate(-50%, -50%) rotate(${item.rot || 0}deg)`, zIndex: item.z || 1 }}
+            onPointerDown={(e) => down(e, item)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+            role={readOnly ? undefined : "button"} aria-label={readOnly ? undefined : `Mover ${pieceTitle(piece)}`}>
+            <PiecePhoto piece={piece} photos={photos} className="is-contain" />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function LookBuilderModal({ look, pieces, photos, onSave, onDelete, onClose }) {
+  const [name, setName] = useState(look?.name || "");
+  const [items, setItems] = useState(look?.items || []);
+  const [selected, setSelected] = useState(null);
+  const [picking, setPicking] = useState(!look);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const current = items.find((i) => i.pieceId === selected);
+  const patch = (id, change) => setItems((list) => list.map((i) => (i.pieceId === id ? { ...i, ...change } : i)));
+  const select = (id) => {
+    setSelected(id);
+    if (id) setItems((list) => { const top = Math.max(0, ...list.map((i) => i.z || 0)); return list.map((i) => (i.pieceId === id ? { ...i, z: top + 1 } : i)); });
+  };
+  const choose = (ids) => {
+    const kept = items.filter((i) => ids.includes(i.pieceId));
+    const added = ids.filter((id) => !items.some((i) => i.pieceId === id)).map((pieceId) => ({ pieceId }));
+    // peças novas entram organizadas; as que já estavam ficam onde você deixou
+    const placed = added.length ? arrangeLookItems([...kept, ...added]) : kept;
+    setItems(added.length ? placed.map((p) => kept.find((k) => k.pieceId === p.pieceId) || p) : kept);
+    setPicking(false);
+  };
+  return (
+    <Modal title={look ? "Editar look" : "Montar look"} onClose={onClose}>
+      <div className="cr-field"><label className="cr-label">Nome do look</label>
+        <input className="cr-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Trabalho de sexta" /></div>
+      <div className="cr-row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+        <button type="button" className="cr-btn" onClick={() => setPicking(true)}><Plus size={14} /> Peças</button>
+        <button type="button" className="cr-btn ghost" title="Organizar peças" aria-label="Organizar peças" disabled={!items.length} onClick={() => setItems(arrangeLookItems(items))}><LayoutGrid size={16} /></button>
+      </div>
+      <LookCanvas items={items} pieces={pieces} photos={photos} selected={selected} onSelect={select} onChange={patch} />
+      {!items.length && <p className="cr-empty" style={{ marginTop: -8 }}>Toque em "Peças" para escolher o que entra no look.</p>}
+      <div className="cr-look-tools" aria-disabled={!current}>
+        <label className="cr-row" style={{ gap: 8, flex: "1 1 200px" }}>
+          <span className="cr-label" style={{ margin: 0 }}>Tamanho</span>
+          <input type="range" min="0.12" max="1" step="0.01" aria-label="Tamanho da peça no look" disabled={!current}
+            value={current ? current.w : 0.4} onChange={(e) => patch(selected, { w: Number(e.target.value) })} />
+        </label>
+        <div className="cr-row" style={{ gap: 2 }}>
+          <button type="button" className="cr-btn ghost" aria-label="Girar à esquerda" title="Girar à esquerda" disabled={!current} onClick={() => patch(selected, { rot: ((current?.rot || 0) - 15) % 360 })}><RotateCcw size={16} /></button>
+          <button type="button" className="cr-btn ghost" aria-label="Girar à direita" title="Girar à direita" disabled={!current} onClick={() => patch(selected, { rot: ((current?.rot || 0) + 15) % 360 })}><RotateCw size={16} /></button>
+          <button type="button" className="cr-btn ghost danger" aria-label="Remover peça do look" title="Remover peça do look" disabled={!current}
+            onClick={() => { setItems(items.filter((i) => i.pieceId !== selected)); setSelected(null); }}><Trash2 size={16} /></button>
+        </div>
+      </div>
+      <p className="cr-sub" style={{ margin: "4px 0 12px", fontSize: 12.5 }}>Arraste as peças para posicionar. Toque numa peça para mudar o tamanho ou girar.</p>
+      <div className="cr-row" style={{ flexWrap: "wrap" }}>
+        {look && <button type="button" className="cr-btn danger" onClick={() => setConfirmDelete(true)}><Trash2 size={14} /> Excluir look</button>}
+        <button type="button" className="cr-btn primary" style={{ flex: "1 1 200px", justifyContent: "center" }} disabled={!items.length}
+          onClick={() => onSave({ ...(look || {}), name: name.trim(), items })}><Check size={15} /> Salvar look</button>
+      </div>
+      {picking && <PiecePickerModal pieces={pieces} photos={photos} initial={items.map((i) => i.pieceId)} onDone={choose} onClose={() => setPicking(false)} />}
+      {confirmDelete && <ConfirmModal title="Excluir look" message={`Excluir "${look.name || "Look"}"? As peças continuam no armário.`} onConfirm={onDelete} onCancel={() => setConfirmDelete(false)} />}
+    </Modal>
+  );
+}
+
+function DayModal({ date, entry, looks, pieces, photos, onSave, onClose }) {
+  const [lookIds, setLookIds] = useState(entry?.lookIds || []);
+  const [pics, setPics] = useState(() => (entry?.photos || []).map((id) => ({ id, src: photos[id] })).filter((p) => p.src));
+  const [pickLooks, setPickLooks] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const chosen = lookIds.map((id) => looks.find((l) => l.id === id)).filter(Boolean);
+  return (
+    <Modal size="small" title={fmtDayLong(date)} onClose={onClose}>
+      <p className="cr-sub" style={{ margin: "-6px 0 10px" }}>Looks do dia</p>
+      {(chosen.length > 0 || pics.length > 0) && (
+        <div className="cr-ward-pics is-day">
+          {chosen.map((look) => (
+            <div className="cr-ward-pic is-look" key={look.id}>
+              <LookCanvas readOnly items={look.items} pieces={pieces} photos={photos} />
+              <span>{look.name || "Look"}</span>
+              <button type="button" aria-label={`Tirar ${look.name || "look"} do dia`} onClick={() => setLookIds(lookIds.filter((x) => x !== look.id))}><X size={13} /></button>
+            </div>
+          ))}
+          {pics.map((pic, index) => (
+            <div className="cr-ward-pic" key={pic.id || `n${index}`}>
+              <img src={pic.src} alt="" />
+              <button type="button" aria-label="Remover foto" onClick={() => setPics(pics.filter((_, i) => i !== index))}><X size={13} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="cr-row" style={{ flexWrap: "wrap", gap: 6, margin: "10px 0 14px" }}>
+        <PhotoButtons galleryLabel="Fotos" onPhotos={(list) => setPics([...pics, ...list.map((src) => ({ src }))])} />
+        <button type="button" className="cr-btn" onClick={() => setPickLooks(true)}><Layers size={15} /> Meus looks</button>
+      </div>
+      <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center" }} disabled={saving}
+        onClick={async () => { setSaving(true); try { await onSave(lookIds, pics); } finally { setSaving(false); } }}><Check size={15} /> Salvar dia</button>
+      {pickLooks && (
+        <Modal size="small" title="Meus looks" onClose={() => setPickLooks(false)}>
+          {looks.length === 0 && <p className="cr-empty">Nenhum look salvo ainda. Monte um na aba Looks.</p>}
+          <div className="cr-ward-grid is-picker">
+            {looks.map((look) => {
+              const on = lookIds.includes(look.id);
+              return (
+                <button key={look.id} type="button" className={`cr-ward-look-card ${on ? "is-selected" : ""}`} aria-pressed={on} onClick={() => setLookIds(toggleInList(lookIds, look.id))}>
+                  <LookCanvas readOnly items={look.items} pieces={pieces} photos={photos} />
+                  <span className="cr-ward-card-title">{look.name || "Look"}</span>
+                  {on && <span className="cr-ward-check" aria-hidden="true"><Check size={14} /></span>}
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 14 }} onClick={() => setPickLooks(false)}>Concluir seleção</button>
+        </Modal>
+      )}
+    </Modal>
+  );
+}
+
+function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePhotos }) {
+  const wardrobe = useMemo(() => normalizeWardrobe(raw), [raw]);
+  const { pieces, albums, looks, days, stores } = wardrobe;
+  const today = useToday();
+  const [tab, setTab] = useState("armario");
+  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState({});
+  const [showFilters, setShowFilters] = useState(false);
+  const [editing, setEditing] = useState(null); // "new" | peça
+  const [viewingId, setViewingId] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [albumName, setAlbumName] = useState("");
+  const [openAlbumId, setOpenAlbumId] = useState(null);
+  const [albumPicking, setAlbumPicking] = useState(false);
+  const [renamingAlbum, setRenamingAlbum] = useState(null);
+  const [deletingAlbum, setDeletingAlbum] = useState(null);
+  const [building, setBuilding] = useState(null); // "new" | look
+  const [month, setMonth] = useState(() => { const [y, m] = today.split("-").map(Number); return { y, m: m - 1 }; });
+  const [dayOpen, setDayOpen] = useState(null);
+
+  const save = (patch) => setWardrobe({ ...wardrobe, ...patch });
+  const viewing = pieces.find((p) => p.id === viewingId) || null;
+  const openAlbum = albums.find((a) => a.id === openAlbumId) || null;
+  const favorites = pieces.filter((p) => p.favorite);
+  const filterCount = Object.values(filters).reduce((n, list) => n + (list?.length || 0), 0);
+  const shown = searchPieces(pieces, query, filters);
+  const facets = facetOptions(pieces);
+
+  const toggleFavorite = (piece) => save({ pieces: pieces.map((p) => (p.id === piece.id ? { ...p, favorite: !p.favorite } : p)) });
+  const saveStores = (next, renames) => save({
+    stores: next,
+    pieces: Object.keys(renames).length ? pieces.map((p) => (renames[p.store] ? { ...p, store: renames[p.store] } : p)) : pieces,
+  });
+  const savePiece = async (form, pics) => {
+    const kept = pics.filter((p) => p.id).map((p) => p.id);
+    const added = await savePhotos(pics.filter((p) => !p.id).map((p) => p.src));
+    if (added === null) return; // falhou: a janela continua aberta
+    const order = pics.map((p) => (p.id ? p.id : added.shift()));
+    const removed = (editing !== "new" && editing ? editing.photos : []).filter((id) => !kept.includes(id));
+    const piece = { ...normalizePiece(form), photos: order, id: form.id || uid(), createdAt: form.createdAt || new Date().toISOString() };
+    const exists = pieces.some((p) => p.id === piece.id);
+    setWardrobe({ ...wardrobe, pieces: exists ? pieces.map((p) => (p.id === piece.id ? piece : p)) : [piece, ...pieces] });
+    if (removed.length) deletePhotos(removed);
+    setEditing(null);
+    if (exists) setViewingId(piece.id);
+    notify(exists ? "Peça atualizada." : "Peça adicionada ao armário.");
+  };
+  const deletePiece = (piece) => {
+    const { data, photoIds } = removePiece(wardrobe, piece.id);
+    setWardrobe(data);
+    deletePhotos(photoIds);
+    setConfirmDelete(null); setViewingId(null);
+    notify("Peça excluída.");
+  };
+  const createAlbum = () => {
+    const name = albumName.trim();
+    if (!name) return;
+    save({ albums: [...albums, { id: uid(), name, pieceIds: [] }] });
+    setAlbumName("");
+  };
+  const saveLook = (look) => {
+    const item = { ...look, id: look.id || uid(), createdAt: look.createdAt || new Date().toISOString() };
+    const exists = looks.some((l) => l.id === item.id);
+    save({ looks: exists ? looks.map((l) => (l.id === item.id ? item : l)) : [item, ...looks] });
+    setBuilding(null);
+    notify(exists ? "Look atualizado." : "Look salvo.");
+  };
+  const saveDay = async (date, lookIds, pics) => {
+    const before = days[date]?.photos || [];
+    const kept = pics.filter((p) => p.id).map((p) => p.id);
+    const added = await savePhotos(pics.filter((p) => !p.id).map((p) => p.src));
+    if (added === null) return;
+    setWardrobe(setDayEntry(wardrobe, date, { lookIds, photos: [...kept, ...added] }));
+    const removed = before.filter((id) => !kept.includes(id));
+    if (removed.length) deletePhotos(removed);
+    setDayOpen(null);
+  };
+
+  const grid = monthGrid(month.y, month.m);
+  const shiftMonth = (dir) => setMonth(({ y, m }) => { const d = new Date(y, m + dir, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const lookById = (id) => looks.find((l) => l.id === id);
+
+  return (
+    <div className="cr-wardrobe">
+      <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div>
+          <h1 className="cr-h1 cr-serif">Armário digital</h1>
+          <p className="cr-sub">{pieces.length === 1 ? "1 peça" : `${pieces.length} peças`} · {favorites.length === 1 ? "1 favorita" : `${favorites.length} favoritas`}</p>
+        </div>
+        <button type="button" className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Peça</button>
+      </div>
+      <div className="cr-tabbar" role="tablist" aria-label="Seções do armário">
+        {WARDROBE_TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={`cr-tabbtn ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
+            <Icon size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />{label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "armario" && (
+        <>
+          <div className="cr-row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+            <div className="cr-ward-search">
+              <Search size={15} aria-hidden="true" />
+              <input className="cr-input" placeholder="Buscar blusa, linho, marca…" aria-label="Buscar no armário" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <button type="button" className={`cr-tabbtn ${showFilters || filterCount ? "active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+              {showFilters ? "Fechar filtros" : filterCount ? `Filtros (${filterCount})` : "Filtros"}
+            </button>
+          </div>
+          {filterCount > 0 && (
+            <div className="cr-ward-chips" style={{ marginBottom: 10 }}>
+              {Object.entries(filters).flatMap(([facet, list]) => (list || []).map((value) => (
+                <button key={facet + value} type="button" className="cr-ward-chip is-on" aria-label={`Tirar filtro ${value}`}
+                  onClick={() => setFilters({ ...filters, [facet]: list.filter((x) => x !== value) })}>{value} <X size={12} /></button>
+              )))}
+              <button type="button" className="cr-btn ghost" onClick={() => setFilters({})}>Limpar filtros</button>
+            </div>
+          )}
+          {showFilters && (
+            <div className="cr-card" style={{ marginBottom: 14 }}>
+              {pieces.length === 0 && <p className="cr-sub" style={{ margin: 0 }}>Os filtros aparecem quando houver peças cadastradas.</p>}
+              {WARDROBE_FACETS.filter(([facet]) => facets[facet].length).map(([facet, label]) => (
+                <div key={facet} className="cr-field">
+                  <span className="cr-ward-label">{label}</span>
+                  <WardrobeChips label={label} multiple swatches={facet === "color"} options={facets[facet]} value={filters[facet] || []} onChange={(list) => setFilters({ ...filters, [facet]: list })} />
+                </div>
+              ))}
+            </div>
+          )}
+          {pieces.length === 0 ? (
+            <p className="cr-empty">Seu armário está vazio. Comece cadastrando sua primeira peça.</p>
+          ) : shown.length === 0 ? (
+            <p className="cr-empty">Nenhuma peça com essa busca ou filtros.</p>
+          ) : (
+            <PieceGrid pieces={shown} photos={photos} onOpen={(p) => setViewingId(p.id)} onFavorite={toggleFavorite} />
+          )}
+          <button type="button" className="cr-btn primary cr-ward-wide" onClick={() => setEditing("new")}><Plus size={15} /> Adicionar peça</button>
+        </>
+      )}
+
+      {tab === "categorias" && (
+        <>
+          <p className="cr-sub">Seu armário organizado por tipo de peça.</p>
+          <div className="cr-ward-grid is-categories">
+            {[...WARDROBE_CATEGORIES, ...facets.category.filter((c) => !WARDROBE_CATEGORIES.includes(c))].map((category) => {
+              const list = pieces.filter((p) => p.category === category);
+              return (
+                <button key={category} type="button" className={`cr-ward-cat ${list.length ? "" : "is-empty"}`}
+                  onClick={() => { setFilters({ category: [category] }); setQuery(""); setTab("armario"); }}>
+                  <span className="cr-ward-cat-cover">{list[0] ? <PiecePhoto piece={list[0]} photos={photos} /> : <Shirt size={22} aria-hidden="true" />}</span>
+                  <span className="cr-ward-card-title">{category}</span>
+                  <span className="cr-ward-card-sub">{list.length}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {tab === "albuns" && (
+        <>
+          <div className="cr-row" style={{ gap: 8, marginBottom: 14 }}>
+            <input className="cr-input" placeholder="Nome do álbum" aria-label="Nome do álbum" value={albumName} onChange={(e) => setAlbumName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") createAlbum(); }} />
+            <button type="button" className="cr-btn primary" disabled={!albumName.trim()} onClick={createAlbum}><Plus size={14} /> Criar</button>
+          </div>
+          {albums.length === 0 && <p className="cr-empty">Nenhum álbum. Crie um para juntar peças (viagem, trabalho, para doar…).</p>}
+          <div className="cr-ward-grid">
+            {albums.map((album) => {
+              const list = album.pieceIds.map((id) => pieces.find((p) => p.id === id)).filter(Boolean);
+              return (
+                <button key={album.id} type="button" className="cr-ward-album" onClick={() => setOpenAlbumId(album.id)}>
+                  <span className={`cr-ward-album-cover n${Math.min(list.length, 4)}`}>
+                    {list.length ? list.slice(0, 4).map((p) => <PiecePhoto key={p.id} piece={p} photos={photos} />) : <span className="cr-ward-card-sub">VAZIO</span>}
+                  </span>
+                  <span className="cr-ward-card-title">{album.name}</span>
+                  <span className="cr-ward-card-sub">{list.length === 1 ? "1 peça" : `${list.length} peças`}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {tab === "calendario" && (
+        <>
+          <div className="cr-row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+            <div className="cr-row" style={{ gap: 4 }}>
+              <button type="button" className="cr-btn ghost" aria-label="Mês anterior" onClick={() => shiftMonth(-1)}><ChevronLeft size={16} /></button>
+              <h2 className="cr-serif" style={{ margin: 0, fontSize: 20, minWidth: 150, textAlign: "center" }}>{MONTHS_PT[month.m]} {month.y}</h2>
+              <button type="button" className="cr-btn ghost" aria-label="Próximo mês" onClick={() => shiftMonth(1)}><ChevronRight size={16} /></button>
+            </div>
+            <button type="button" className="cr-btn" onClick={() => { const [y, m] = today.split("-").map(Number); setMonth({ y, m: m - 1 }); }}>Hoje</button>
+          </div>
+          <div className="cr-ward-cal">
+            {WEEKDAYS_SHORT.map((d) => <span key={d} className="cr-ward-cal-head">{d}</span>)}
+            {grid.map(({ date, inMonth }) => {
+              const entry = days[date];
+              const look = entry && entry.lookIds.map(lookById).find(Boolean);
+              const photo = entry && entry.photos.map((id) => photos[id]).find(Boolean);
+              const count = entry ? entry.lookIds.filter(lookById).length + entry.photos.length : 0;
+              return (
+                <button key={date} type="button" className={`cr-ward-day ${inMonth ? "" : "is-out"} ${date === today ? "is-today" : ""}`}
+                  aria-label={`${fmtDayLong(date)}${count ? `, ${count} ${count === 1 ? "registro" : "registros"}` : ""}`} onClick={() => setDayOpen(date)}>
+                  <span className="cr-ward-day-num">{Number(date.slice(8))}</span>
+                  {look ? <LookCanvas readOnly items={look.items} pieces={pieces} photos={photos} /> : photo ? <img src={photo} alt="" /> : null}
+                  {count > 1 && <span className="cr-ward-day-more">+{count - 1}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" className="cr-btn primary cr-ward-wide" onClick={() => setDayOpen(today)}><Plus size={15} /> Look de hoje</button>
+        </>
+      )}
+
+      {tab === "looks" && (
+        <>
+          <div className="cr-row" style={{ justifyContent: "flex-end", marginBottom: 12 }}>
+            <button type="button" className="cr-btn primary" onClick={() => setBuilding("new")}><Layers size={14} /> Montar look</button>
+          </div>
+          {looks.length === 0 && <p className="cr-empty">Nenhum look salvo.</p>}
+          <div className="cr-ward-grid">
+            {looks.map((look) => (
+              <button key={look.id} type="button" className="cr-ward-look-card" onClick={() => setBuilding(look)}>
+                <LookCanvas readOnly items={look.items} pieces={pieces} photos={photos} />
+                <span className="cr-ward-card-title">{look.name || "Look"}</span>
+                <span className="cr-ward-card-sub">{look.items.length === 1 ? "1 peça" : `${look.items.length} peças`}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {tab === "favoritos" && (
+        <>
+          <p className="cr-sub">{favorites.length === 1 ? "1 peça marcada" : `${favorites.length} peças marcadas`} com ♥</p>
+          {favorites.length === 0 ? <p className="cr-empty">Toque no coração de uma peça para guardá-la aqui.</p>
+            : <PieceGrid pieces={favorites} photos={photos} onOpen={(p) => setViewingId(p.id)} onFavorite={toggleFavorite} />}
+        </>
+      )}
+
+      {editing && <PieceFormModal item={editing === "new" ? null : editing} stores={stores} photos={photos} onSave={savePiece} onSaveStores={saveStores} onClose={() => setEditing(null)} />}
+      {viewing && !editing && (
+        <PieceDetailModal piece={viewing} photos={photos} albums={albums} looks={looks} onFavorite={toggleFavorite}
+          onEdit={() => setEditing(viewing)} onDelete={() => setConfirmDelete(viewing)} onClose={() => setViewingId(null)} />
+      )}
+      {confirmDelete && (
+        <ConfirmModal title="Excluir peça" message={`Excluir "${pieceTitle(confirmDelete)}"? Ela sai também dos álbuns e dos looks.`}
+          onConfirm={() => deletePiece(confirmDelete)} onCancel={() => setConfirmDelete(null)} />
+      )}
+      {openAlbum && (
+        <Modal title={openAlbum.name} onClose={() => setOpenAlbumId(null)}>
+          <div className="cr-row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+            <button type="button" className="cr-btn primary" onClick={() => setAlbumPicking(true)}><Plus size={14} /> Adicionar peças</button>
+            <button type="button" className="cr-btn" onClick={() => setRenamingAlbum(openAlbum.name)}><Pencil size={14} /> Renomear</button>
+            <button type="button" className="cr-btn danger" onClick={() => setDeletingAlbum(openAlbum)}><Trash2 size={14} /> Excluir</button>
+          </div>
+          {openAlbum.pieceIds.length === 0 && <p className="cr-empty">Este álbum ainda está vazio. Toque em Adicionar peças.</p>}
+          <div className="cr-ward-grid">
+            {openAlbum.pieceIds.map((id) => pieces.find((p) => p.id === id)).filter(Boolean).map((piece) => (
+              <div key={piece.id} style={{ position: "relative" }}>
+                <PieceCard piece={piece} photos={photos} onOpen={() => setViewingId(piece.id)} />
+                <button type="button" className="cr-ward-fav" aria-label={`Tirar ${pieceTitle(piece)} do álbum`} title="Tirar do álbum"
+                  onClick={() => save({ albums: albums.map((a) => (a.id === openAlbum.id ? { ...a, pieceIds: a.pieceIds.filter((x) => x !== piece.id) } : a)) })}><X size={15} /></button>
+              </div>
+            ))}
+          </div>
+          {albumPicking && <PiecePickerModal pieces={pieces} photos={photos} initial={openAlbum.pieceIds} onClose={() => setAlbumPicking(false)}
+            onDone={(ids) => { save({ albums: albums.map((a) => (a.id === openAlbum.id ? { ...a, pieceIds: ids } : a)) }); setAlbumPicking(false); }} />}
+          {renamingAlbum !== null && (
+            <Modal size="small" title="Renomear álbum" onClose={() => setRenamingAlbum(null)}>
+              <input className="cr-input" autoFocus aria-label="Nome do álbum" value={renamingAlbum} onChange={(e) => setRenamingAlbum(e.target.value)} />
+              <div className="cr-row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+                <button type="button" className="cr-btn" onClick={() => setRenamingAlbum(null)}>Cancelar</button>
+                <button type="button" className="cr-btn primary" disabled={!renamingAlbum.trim()}
+                  onClick={() => { save({ albums: albums.map((a) => (a.id === openAlbum.id ? { ...a, name: renamingAlbum.trim() } : a)) }); setRenamingAlbum(null); }}>Salvar</button>
+              </div>
+            </Modal>
+          )}
+          {deletingAlbum && <ConfirmModal title="Excluir álbum" message={`Excluir o álbum "${deletingAlbum.name}"? As peças continuam no armário.`}
+            onCancel={() => setDeletingAlbum(null)} onConfirm={() => { save({ albums: albums.filter((a) => a.id !== deletingAlbum.id) }); setDeletingAlbum(null); setOpenAlbumId(null); }} />}
+        </Modal>
+      )}
+      {building && (
+        <LookBuilderModal look={building === "new" ? null : building} pieces={pieces} photos={photos} onSave={saveLook} onClose={() => setBuilding(null)}
+          onDelete={() => { setWardrobe(removeLook(wardrobe, building.id)); setBuilding(null); notify("Look excluído."); }} />
+      )}
+      {dayOpen && <DayModal key={dayOpen} date={dayOpen} entry={days[dayOpen]} looks={looks} pieces={pieces} photos={photos}
+        onSave={(lookIds, pics) => saveDay(dayOpen, lookIds, pics)} onClose={() => setDayOpen(null)} />}
+    </div>
+  );
+}
+
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: Home },
   { id: "search", label: "Buscar", icon: SearchCheck },
@@ -12388,6 +13223,7 @@ const NAV = [
   { id: "hobbies", label: "Hobbies", icon: Sparkle },
   { id: "goals", label: "Metas", icon: Target },
   { id: "shopping", label: "Wishlist", icon: Wallet },
+  { id: "wardrobe", label: "Armário digital", icon: Shirt },
   { id: "career", label: "Carreira", icon: Briefcase },
   { id: "vision", label: "Vision Board", icon: ImageIcon },
   { id: "apps", label: "Meus Apps", icon: Link2 },
@@ -12402,7 +13238,7 @@ const TAB_ROUTES = {
   beauty: "procedimentos", selfcare: "bem-estar", hobbies: "hobbies",
   personaldev: "desenvolvimento-pessoal", shopping: "wishlist", notes: "notas",
   vision: "vision-board", apps: "apps", settings: "configuracoes",
-  routines: "rotinas", house: "casa", journal: "diario",
+  routines: "rotinas", house: "casa", journal: "diario", wardrobe: "armario",
 };
 const ROUTE_TABS = Object.fromEntries(Object.entries(TAB_ROUTES).map(([tab, route]) => [route, tab]));
 
@@ -12473,6 +13309,10 @@ export default function App({ onSignOut }) {
   const [fitnessMedia, setFitnessMediaState] = useState(() => normalizeFitnessMedia(null));
   const fitnessRef = useRef(fitness);
   const fitnessMediaRef = useRef(fitnessMedia);
+  const [wardrobe, setWardrobeState] = useState(null);
+  const wardrobeRef = useRef(null);
+  const [wardrobePhotos, setWardrobePhotosState] = useState({});
+  const wardrobePhotosRef = useRef({});
   const [manager, setManager] = useState(null);
   const [navEdit, setNavEdit] = useState(false);
   const [pageModal, setPageModal] = useState(null);
@@ -12492,7 +13332,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -12529,6 +13369,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(KEYS.gcal, null), null),
         withTimeout(storageGet(KEYS.fitness, null), null),
         withTimeout(storageGet(KEYS.fitnessMedia, null), null),
+        withTimeout(storageGet(KEYS.wardrobe, null), null),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -12718,6 +13559,12 @@ export default function App({ onSignOut }) {
       setGcalState(normalizeGcal(gcalSaved));
       setFitnessState(normalizeFitness(fitnessSaved)); fitnessRef.current = normalizeFitness(fitnessSaved);
       setFitnessMediaState(normalizeFitnessMedia(fitnessMediaSaved)); fitnessMediaRef.current = normalizeFitnessMedia(fitnessMediaSaved);
+      { const w = normalizeWardrobe(wardrobeSaved);
+        const ids = Array.from(new Set(referencedPhotoIds(w)));
+        const srcs = await Promise.all(ids.map((id) => withTimeout(storageGet(WARDROBE_PHOTO_KEY(id), null), null)));
+        const map = {}; ids.forEach((id, i) => { if (srcs[i]) map[id] = srcs[i]; });
+        wardrobeRef.current = wardrobeSaved; setWardrobeState(wardrobeSaved);
+        wardrobePhotosRef.current = map; setWardrobePhotosState(map); }
       setStudyAreasState(finalStudyAreas);
       setPagesState(pgs || []); setPlacesState(plc || []); setInvestmentsState(inv || []);
       setTasksState(finalTasks); setGoalsState(finalGoals); setHabitsState(finalHabits); setFinanceState(finalFinance);
@@ -12796,6 +13643,23 @@ export default function App({ onSignOut }) {
   const setFitness = useCallback((v) => {
     const next = typeof v === "function" ? v(fitnessRef.current) : v;
     fitnessRef.current = next; setFitnessState(next); return storageSet(KEYS.fitness, next);
+  }, []);
+  const setWardrobe = useCallback((v) => { wardrobeRef.current = v; setWardrobeState(v); return storageSet(KEYS.wardrobe, v); }, []);
+  // Guarda fotos novas (uma por registro) e devolve os ids; null se alguma não salvou (nada fica pela metade na peça).
+  const saveWardrobePhotos = useCallback(async (srcs) => {
+    const entries = srcs.map((src) => [uid() + uid(), src]);
+    const results = await Promise.all(entries.map(([id, src]) => storageSet(WARDROBE_PHOTO_KEY(id), src)));
+    if (results.some((ok) => ok === false)) { notify("Não consegui salvar uma das fotos. Tente de novo."); return null; }
+    const next = { ...wardrobePhotosRef.current };
+    entries.forEach(([id, src]) => { next[id] = src; });
+    wardrobePhotosRef.current = next; setWardrobePhotosState(next);
+    return entries.map(([id]) => id);
+  }, []);
+  const deleteWardrobePhotos = useCallback((ids) => {
+    if (!ids.length) return;
+    const next = { ...wardrobePhotosRef.current };
+    ids.forEach((id) => { delete next[id]; Promise.resolve(storageDelete(WARDROBE_PHOTO_KEY(id))).catch((error) => console.error("Falha ao apagar foto do armário", error)); });
+    wardrobePhotosRef.current = next; setWardrobePhotosState(next);
   }, []);
   const setFitnessMedia = useCallback((v) => {
     const next = typeof v === "function" ? v(fitnessMediaRef.current) : v;
@@ -12971,7 +13835,8 @@ export default function App({ onSignOut }) {
     const map = { notes: () => setNotes([]), goals: () => setGoals([]), habits: () => setHabits([]), finance: () => { setFinance([]); setInvestments([]); },
       study: () => { setStudy([]); setStudyAreas([]); }, career: () => setCareer([]), beauty: () => { setBeauty([]); setPlaces([]); }, selfcare: () => setSelfcare([]),
       hobbies: () => setHobbies([]), personaldev: () => setPersonaldev([]), shopping: () => setShopping([]), vision: () => setVision([]), apps: () => setApps([]),
-      tasks: () => { setTasks([]); setRoutines([]); } };
+      tasks: () => { setTasks([]); setRoutines([]); },
+      wardrobe: () => { deleteWardrobePhotos(Object.keys(wardrobePhotosRef.current)); setWardrobe(emptyWardrobe()); } };
     if (map[id]) map[id]();
   };
   const deletePage = (target, wipe) => {
@@ -13123,6 +13988,7 @@ export default function App({ onSignOut }) {
         {tab === "hobbies" && <HobbiesView hobbies={hobbies} setHobbies={setHobbies} originTarget={originTarget} clearOriginTarget={clearOriginTarget} />}
         {tab === "personaldev" && <PersonalDevView personaldev={personaldev} setPersonaldev={setPersonaldev} settings={settings} setSettings={setSettings} />}
         {tab === "house" && <HouseView house={house} setHouse={setHouse} />}
+        {tab === "wardrobe" && <WardrobeView wardrobe={wardrobe} setWardrobe={setWardrobe} photos={wardrobePhotos} savePhotos={saveWardrobePhotos} deletePhotos={deleteWardrobePhotos} />}
         {tab === "shopping" && <ShoppingView shopping={shopping} setShopping={setShopping} settings={settings} setSettings={setSettings} originTarget={originTarget} clearOriginTarget={clearOriginTarget} />}
         {tab === "notes" && <NotesView notes={notes} setNotes={setNotes} areas={areas} />}
         {tab === "journal" && <JournalView journal={journal} setJournal={setJournal} />}
