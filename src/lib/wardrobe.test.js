@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   arrangeLookItems, emptyWardrobe, facetOptions, monthGrid, normalizeWardrobe, pieceSubtitle, pieceTitle,
   referencedPhotoIds, removeLook, removePiece, searchPieces, setDayEntry, toggleInList,
+  parseWardrobeImport, piecesToImport, mergeImportedPieces, normalizePiece,
 } from "./wardrobe.js";
 
 const piece = (o) => ({ id: o.id, name: "", category: "Blusas", store: "", brand: "", size: "", fabric: "", colors: [], occasions: [], care: [], photos: [], favorite: false, ...o });
@@ -116,5 +117,36 @@ describe("looks", () => {
   it("marcar e desmarcar numa lista", () => {
     expect(toggleInList(["a"], "b")).toEqual(["a", "b"]);
     expect(toggleInList(["a", "b"], "a")).toEqual(["b"]);
+  });
+});
+
+describe("importação de peças", () => {
+  const file = (pieces) => JSON.stringify({ type: "myworld-wardrobe-import", pieces });
+
+  it("lê o arquivo de importação e recusa arquivos de outro formato", () => {
+    const pieces = parseWardrobeImport(file([{ sourceId: "whering:a", name: "Body", photos: ["data:image/webp;base64,AA"] }]));
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].sourceId).toBe("whering:a");
+    expect(() => parseWardrobeImport("{}")).toThrow();
+    expect(() => parseWardrobeImport("não é json")).toThrow();
+  });
+
+  it("só considera novas as peças que ainda não foram importadas", () => {
+    const data = { ...emptyWardrobe(), pieces: [normalizePiece({ id: "1", sourceId: "whering:a" }), normalizePiece({ id: "2" })] };
+    const fresh = piecesToImport(data, [{ sourceId: "whering:a" }, { sourceId: "whering:b" }, { sourceId: "whering:b" }]);
+    expect(fresh.map((p) => p.sourceId)).toEqual(["whering:b"]);
+  });
+
+  it("junta as peças importadas sem apagar as existentes e acrescenta lojas novas", () => {
+    const data = { ...emptyWardrobe(), pieces: [normalizePiece({ id: "1", name: "Minha" })] };
+    const out = mergeImportedPieces(data, [
+      { id: "n1", sourceId: "whering:a", store: "Renner", photos: ["p1"] },
+      { id: "n2", sourceId: "whering:b", store: "Código Girls", brand: "Código Girls", photos: [] },
+    ]);
+    expect(out.pieces.map((p) => p.id)).toEqual(["1", "n1", "n2"]);
+    expect(out.pieces[1].photos).toEqual(["p1"]);
+    expect(out.stores.filter((s) => s === "Renner")).toHaveLength(1);
+    expect(out.stores).toContain("Código Girls");
+    expect(mergeImportedPieces(out, [{ id: "n3", sourceId: "whering:a" }]).pieces).toHaveLength(3);
   });
 });

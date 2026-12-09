@@ -13,7 +13,7 @@ import { procedureHasFutureSession, procedureNextSession } from "./src/lib/proce
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceSubtitle, pieceTitle, referencedPhotoIds, removeLook, removePiece,
-  searchPieces, setDayEntry, toggleInList,
+  searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces,
 } from "./src/lib/wardrobe.js";
 import {
   applyCardInvoiceChanges, financeEntriesForProcedure, financeSettingsFromEntries, financeSettingsSignature,
@@ -12935,8 +12935,32 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
   const [building, setBuilding] = useState(null); // "new" | look
   const [month, setMonth] = useState(() => { const [y, m] = today.split("-").map(Number); return { y, m: m - 1 }; });
   const [dayOpen, setDayOpen] = useState(null);
+  const [importing, setImporting] = useState(null); // { done, total }
+  const importInput = useRef(null);
 
   const save = (patch) => setWardrobe({ ...wardrobe, ...patch });
+  // Importar arquivo de peças (ex.: vindas do Whering): fotos já prontas, peça por peça; repetidas são ignoradas.
+  const importPieces = async (file) => {
+    if (!file || importing) return;
+    let incoming;
+    try { incoming = parseWardrobeImport(await file.text()); } catch { notify("Esse arquivo não é uma importação do armário."); return; }
+    const fresh = piecesToImport(wardrobe, incoming);
+    if (!fresh.length) { notify("Todas as peças desse arquivo já estão no armário."); return; }
+    const done = [];
+    let failed = false;
+    setImporting({ done: 0, total: fresh.length });
+    for (const item of fresh) {
+      const srcs = (Array.isArray(item.photos) ? item.photos : []).filter((src) => typeof src === "string" && src.startsWith("data:image/"));
+      const ids = srcs.length ? await savePhotos(srcs) : [];
+      if (ids === null) { failed = true; break; }
+      done.push({ ...item, id: uid(), photos: ids, createdAt: item.createdAt || new Date().toISOString() });
+      setImporting({ done: done.length, total: fresh.length });
+    }
+    if (done.length) setWardrobe((current) => mergeImportedPieces(normalizeWardrobe(current), done));
+    setImporting(null);
+    const label = (n) => (n === 1 ? "1 peça importada" : `${n} peças importadas`);
+    notify(failed ? `${label(done.length)}. Algumas não entraram — importe o arquivo de novo para completar.` : `${label(done.length)}.`);
+  };
   const viewing = pieces.find((p) => p.id === viewingId) || null;
   const openAlbum = albums.find((a) => a.id === openAlbumId) || null;
   const favorites = pieces.filter((p) => p.favorite);
@@ -13005,7 +13029,13 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
           <h1 className="cr-h1 cr-serif">Armário digital</h1>
           <p className="cr-sub">{pieces.length === 1 ? "1 peça" : `${pieces.length} peças`} · {favorites.length === 1 ? "1 favorita" : `${favorites.length} favoritas`}</p>
         </div>
-        <button type="button" className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Peça</button>
+        <div className="cr-row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="cr-btn" disabled={!!importing} onClick={() => importInput.current?.click()}>
+            <Upload size={14} /> {importing ? `Importando ${importing.done}/${importing.total}…` : "Importar"}
+          </button>
+          <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; importPieces(f); }} />
+          <button type="button" className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Peça</button>
+        </div>
       </div>
       <div className="cr-tabbar" role="tablist" aria-label="Seções do armário">
         {WARDROBE_TABS.map(({ id, label, icon: Icon }) => (
@@ -13644,7 +13674,10 @@ export default function App({ onSignOut }) {
     const next = typeof v === "function" ? v(fitnessRef.current) : v;
     fitnessRef.current = next; setFitnessState(next); return storageSet(KEYS.fitness, next);
   }, []);
-  const setWardrobe = useCallback((v) => { wardrobeRef.current = v; setWardrobeState(v); return storageSet(KEYS.wardrobe, v); }, []);
+  const setWardrobe = useCallback((v) => {
+    const next = typeof v === "function" ? v(wardrobeRef.current) : v;
+    wardrobeRef.current = next; setWardrobeState(next); return storageSet(KEYS.wardrobe, next);
+  }, []);
   // Guarda fotos novas (uma por registro) e devolve os ids; null se alguma não salvou (nada fica pela metade na peça).
   const saveWardrobePhotos = useCallback(async (srcs) => {
     const entries = srcs.map((src) => [uid() + uid(), src]);

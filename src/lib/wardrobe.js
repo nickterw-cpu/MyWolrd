@@ -7,7 +7,7 @@ export const WARDROBE_FABRICS = ["Algodão", "Poliéster", "Viscose", "Linho", "
 export const WARDROBE_COLORS = [
   ["Branco", "#FFFFFF"], ["Cru", "#EFE6D2"], ["Bege", "#D8C3A0"], ["Cinza", "#9A9A9A"], ["Preto", "#1E1E1E"], ["Vermelho", "#C0282D"],
   ["Vinho", "#6E1423"], ["Rosa", "#E8A0B4"], ["Terracota", "#C0643F"], ["Marrom", "#6B4226"], ["Verde", "#4E7A4A"], ["Azul", "#2F4F9A"],
-  ["Jeans", "#5A7BA6"], ["Amarelo", "#E9C33F"], ["Dourado", "#C9A23A"], ["Prata", "#C0C4C8"],
+  ["Jeans", "#5A7BA6"], ["Roxo", "#6A3D8F"], ["Amarelo", "#E9C33F"], ["Dourado", "#C9A23A"], ["Prata", "#C0C4C8"],
 ];
 export const WARDROBE_OCCASIONS = ["Dia a dia", "Trabalho", "Festa", "Casual", "Esporte", "Praia", "Inverno", "Eventos"];
 export const WARDROBE_CARE = [
@@ -149,3 +149,28 @@ export function arrangeLookItems(items) {
 }
 
 export const toggleInList = (list, value) => (list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
+
+// Importação (ex.: peças trazidas do Whering). Cada peça traz sourceId para não duplicar se o arquivo for importado de novo.
+export const WARDROBE_IMPORT_TYPE = "myworld-wardrobe-import";
+
+export function parseWardrobeImport(text) {
+  const raw = JSON.parse(text);
+  if (!raw || raw.type !== WARDROBE_IMPORT_TYPE || !Array.isArray(raw.pieces)) throw new Error("Arquivo de importação não reconhecido.");
+  return raw.pieces.filter((p) => p && typeof p === "object");
+}
+
+export function piecesToImport(data, pieces) {
+  const seen = new Set(data.pieces.map((p) => p.sourceId).filter(Boolean));
+  return pieces.filter((p) => {
+    if (p.sourceId && seen.has(p.sourceId)) return false;
+    if (p.sourceId) seen.add(p.sourceId);
+    return true;
+  });
+}
+
+export function mergeImportedPieces(data, pieces) {
+  const fresh = piecesToImport(data, pieces).map(normalizePiece);
+  const stores = [...data.stores];
+  fresh.forEach((p) => { if (p.store && !stores.includes(p.store)) stores.push(p.store); });
+  return { ...data, pieces: [...data.pieces, ...fresh], stores };
+}
