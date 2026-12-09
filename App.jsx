@@ -10,6 +10,7 @@ import {
 import { cleanSelfCareTitle, syncSelfCareSessions } from "./src/lib/selfCareSync.js";
 import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
 import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
+import { cutOutParts, defaultPart, garmentParts } from "./src/lib/garmentSegments.js";
 import { analyzeBackground, contentBox, frameBox, photoReport, removeBackground, sharpness, subjectBox } from "./src/lib/garmentPhoto.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -1682,6 +1683,7 @@ const GlobalStyle = () => (
     .cr-ward-pic-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 0 0 auto; }
     .cr-ward-adjust-btn { background: none; border: none; font: inherit; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; padding: 2px 4px; }
     .cr-ward-adjust { max-width: 280px; margin: 0 auto 12px; }
+    .cr-ward-ai { margin: 4px 0 12px; }
     .cr-ward-report { margin: 6px 0 8px; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
     .cr-ward-report p { margin: 2px 0; }
     .cr-ward-report .is-ok { color: var(--ink); display: flex; align-items: center; gap: 4px; }
@@ -12588,9 +12590,68 @@ async function treatGarmentPhoto(src, { zoom = 1, removeBg = true } = {}) {
   return { src: result, report, removed, trimmed, background: bg.kind };
 }
 
-function PhotoAdjustModal({ src, onApply, onClose }) {
+// "Tirar a modelo": IA que reconhece cada parte da foto (roupa, pele, cabelo, fundo). Roda no próprio aparelho;
+// só a biblioteca e o modelo são baixados da internet na primeira vez (depois ficam guardados pelo navegador).
+const SEGMENTER_LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2";
+const SEGMENTER_MODELS = ["Xenova/segformer_b2_clothes", "mattmdjaga/segformer_b2_clothes"];
+let segmenterPromise = null;
+function loadClothesSegmenter() {
+  if (!segmenterPromise) {
+    segmenterPromise = (async () => {
+      const lib = await import(/* @vite-ignore */ SEGMENTER_LIB);
+      lib.env.allowLocalModels = false;
+      let lastError;
+      for (const model of SEGMENTER_MODELS) {
+        for (const dtype of ["q8", "fp32"]) {
+          try { return await lib.pipeline("image-segmentation", model, { dtype }); } catch (error) { lastError = error; }
+        }
+      }
+      throw lastError || new Error("Modelo indisponível");
+    })();
+    segmenterPromise.catch(() => { segmenterPromise = null; }); // deixa tentar de novo depois
+  }
+  return segmenterPromise;
+}
+async function findGarmentParts(src) {
+  const segment = await loadClothesSegmenter();
+  const segments = await segment(src);
+  return { segments, parts: garmentParts(segments) };
+}
+async function cutGarment(src, segments, labels) {
+  const im = await loadImageEl(src);
+  const canvas = document.createElement("canvas"); canvas.width = im.naturalWidth; canvas.height = im.naturalHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(im, 0, 0);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  cutOutParts(image, segments, labels);
+  ctx.putImageData(image, 0, 0);
+  return canvas.toDataURL("image/png");
+}
+
+function PhotoAdjustModal({ src: originalSrc, category, onApply, onClose }) {
   const [zoom, setZoom] = useState(1);
   const [removeBg, setRemoveBg] = useState(true);
+  const [cut, setCut] = useState(null); // { segments, parts, keep: [nomes], src }
+  const [aiStatus, setAiStatus] = useState("");
+  const src = cut?.src || originalSrc;
+  const removeModel = async () => {
+    setAiStatus("Preparando a IA… na primeira vez ela é baixada (uns 30 MB) e pode levar até um minuto.");
+    try {
+      const found = await findGarmentParts(originalSrc);
+      if (!found.parts.length) { setAiStatus("Não encontrei roupa nessa foto para separar da modelo."); return; }
+      const first = defaultPart(found.parts, category);
+      await applyCut(found, [first.name]);
+      setAiStatus("");
+    } catch (error) {
+      console.error("Falha ao tirar a modelo", error);
+      setAiStatus("Não consegui tirar a modelo agora (sem internet ou a IA não carregou). A foto continua como estava; tente de novo mais tarde.");
+    }
+  };
+  const applyCut = async (found, keep) => {
+    const labels = found.parts.filter((p) => keep.includes(p.name)).flatMap((p) => p.labels);
+    const cutSrc = labels.length ? await cutGarment(originalSrc, found.segments, labels) : null;
+    setCut(cutSrc ? { ...found, keep, src: cutSrc } : null);
+  };
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(true);
   useEffect(() => {
@@ -12616,12 +12677,25 @@ function PhotoAdjustModal({ src, onApply, onClose }) {
           <span aria-hidden="true" style={{ fontSize: 12 }}>+</span>
         </div>
       </div>
+      <div className="cr-ward-ai">
+        {!cut ? (
+          <button type="button" className="cr-btn" disabled={!!aiStatus && !aiStatus.startsWith("Não")} onClick={removeModel}><Sparkles size={14} /> Tirar a modelo (deixar só a roupa)</button>
+        ) : (
+          <>
+            <p className="cr-ward-label">Roupa que fica na foto</p>
+            <WardrobeChips label="Roupa que fica na foto" multiple options={cut.parts.map((p) => p.name)} value={cut.keep}
+              onChange={(keep) => { if (keep.length) applyCut(cut, keep); }} />
+            <button type="button" className="cr-ward-adjust-btn" onClick={() => setCut(null)}>Voltar para a foto com a modelo</button>
+          </>
+        )}
+        {aiStatus && <p className="cr-sub" style={{ margin: "6px 0 0" }}>{aiStatus}</p>}
+      </div>
       {result && result.background !== "transparent" && (
         <label className="cr-row" style={{ gap: 8, fontSize: 13.5, marginBottom: 8 }}>
           <input type="checkbox" checked={removeBg} onChange={(e) => setRemoveBg(e.target.checked)} /> Tirar o fundo
         </label>
       )}
-      {result && <PhotoReportNote result={result} />}
+      {result && <PhotoReportNote result={cut ? { ...result, background: "cut" } : result} />}
       <div className="cr-row" style={{ gap: 8, marginTop: 10 }}>
         <button type="button" className="cr-btn" style={{ flex: 1, justifyContent: "center" }} onClick={onClose}>Cancelar</button>
         <button type="button" className="cr-btn primary" style={{ flex: 1, justifyContent: "center" }} disabled={!result || busy} onClick={() => onApply(result)}><Check size={15} /> Aplicar</button>
@@ -12634,6 +12708,7 @@ function PhotoReportNote({ result }) {
   const ok = [];
   if (result.removed) ok.push("Fundo removido");
   if (result.background === "transparent") ok.push("Foto já sem fundo");
+  if (result.background === "cut") ok.push("Modelo removida");
   if (!result.removed && result.trimmed) ok.push("Sobras cortadas");
   return (
     <div className="cr-ward-report">
@@ -12870,7 +12945,7 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
         <Check size={15} /> {saving ? "Salvando…" : "Salvar peça"}
       </button>
       {adjusting !== null && pics[adjusting] && (
-        <PhotoAdjustModal src={pics[adjusting].original || pics[adjusting].src} onClose={() => setAdjusting(null)}
+        <PhotoAdjustModal src={pics[adjusting].original || pics[adjusting].src} category={form.category} onClose={() => setAdjusting(null)}
           onApply={(r) => { const base = pics[adjusting].original || pics[adjusting].src; setPics(pics.map((p, i) => (i === adjusting ? { src: r.src, original: base, result: r } : p))); setAdjusting(null); }} />
       )}
       {editStores && <StoresEditorModal stores={stores} onClose={() => setEditStores(false)}
