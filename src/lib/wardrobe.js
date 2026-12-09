@@ -40,6 +40,7 @@ export function normalizeWardrobe(raw) {
     days: raw.days && typeof raw.days === "object" ? raw.days : {},
     stores: Array.isArray(raw.stores) ? raw.stores : base.stores,
     ...(raw.wheringOriginalsRemoved ? { wheringOriginalsRemoved: true } : {}),
+    ...(raw.wheringNotesCleaned ? { wheringNotesCleaned: true } : {}),
   };
 }
 
@@ -194,4 +195,22 @@ export function dropWheringOriginals(data) {
     return { ...p, photos: p.photos.slice(0, 1) };
   });
   return { data: { ...data, pieces, wheringOriginalsRemoved: true }, photoIds };
+}
+
+// Linhas que a importação do Whering escreveu nos comentários e que não são para ficar.
+const WHERING_NOTE_LINE = /^(Ocasiões \(Whering\):|Estilo:)/;
+export const stripWheringNotes = (notes) => String(notes || "").split("\n").filter((line) => !WHERING_NOTE_LINE.test(line.trim()) || !/\.$/.test(line.trim())).join("\n").trim();
+
+// Limpeza única dos comentários de todas as peças.
+export function cleanWheringNotes(data) {
+  if (data.wheringNotesCleaned) return data;
+  return { ...data, wheringNotesCleaned: true, pieces: data.pieces.map((p) => (p.notes && stripWheringNotes(p.notes) !== p.notes ? { ...p, notes: stripWheringNotes(p.notes) } : p)) };
+}
+
+// Ordem do menu: põe ids logo depois da âncora (sem âncora, não mexe).
+export function placeAfter(order, anchor, ids) {
+  if (!order.includes(anchor)) return order;
+  const rest = order.filter((id) => !ids.includes(id));
+  const at = rest.indexOf(anchor) + 1;
+  return [...rest.slice(0, at), ...ids, ...rest.slice(at)];
 }

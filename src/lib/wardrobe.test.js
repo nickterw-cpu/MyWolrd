@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   arrangeLookItems, emptyWardrobe, facetOptions, monthGrid, normalizeWardrobe, pieceSubtitle, pieceTitle,
   referencedPhotoIds, removeLook, removePiece, searchPieces, setDayEntry, toggleInList,
-  parseWardrobeImport, piecesToImport, mergeImportedPieces, normalizePiece, dropWheringOriginals, importPhotoSources,
+  parseWardrobeImport, piecesToImport, mergeImportedPieces, normalizePiece, dropWheringOriginals, importPhotoSources, stripWheringNotes, cleanWheringNotes, placeAfter,
 } from "./wardrobe.js";
 
 const piece = (o) => ({ id: o.id, name: "", category: "Blusas", store: "", brand: "", size: "", fabric: "", colors: [], occasions: [], care: [], photos: [], favorite: false, ...o });
@@ -179,5 +179,31 @@ describe("fotos originais do Whering (fundo preto)", () => {
   it("peças importadas depois chegam só com a foto recortada", () => {
     expect(importPhotoSources({ sourceId: "whering:x", photos: ["data:image/webp;base64,A", "data:image/jpeg;base64,B"] })).toEqual(["data:image/webp;base64,A"]);
     expect(importPhotoSources({ sourceId: "outro:x", photos: ["data:image/png;base64,A", "data:image/jpeg;base64,B", "http://x"] })).toHaveLength(2);
+  });
+});
+
+describe("limpeza dos comentários do Whering", () => {
+  it("tira as linhas de ocasiões e estilo e mantém o resto", () => {
+    expect(stripWheringNotes("Blusa X\nOcasiões (Whering): casual, encontro.\nEstilo: chique, sexy.")).toBe("Blusa X");
+    expect(stripWheringNotes("Ocasiões (Whering): casual.\nEstilo: sexy.")).toBe("");
+    expect(stripWheringNotes("Minha anotação\nTom: turquesa.")).toBe("Minha anotação\nTom: turquesa.");
+  });
+
+  it("limpa todas as peças uma vez só", () => {
+    const data = { ...emptyWardrobe(), pieces: [normalizePiece({ id: "1", notes: "A\nEstilo: chique." }), normalizePiece({ id: "2", notes: "Estilo: meu jeito" })] };
+    const once = cleanWheringNotes(data);
+    expect(once.pieces.map((p) => p.notes)).toEqual(["A", "Estilo: meu jeito"]); // sem o ponto final não foi a importação que escreveu
+    expect(normalizeWardrobe(once).wheringNotesCleaned).toBe(true);
+    const later = { ...once, pieces: [normalizePiece({ id: "1", notes: "Estilo: escrevi depois" })] };
+    expect(cleanWheringNotes(normalizeWardrobe(later)).pieces[0].notes).toBe("Estilo: escrevi depois");
+  });
+});
+
+describe("ordem do menu", () => {
+  it("coloca as páginas logo depois da âncora, mantendo o resto da ordem", () => {
+    const order = ["dashboard", "beauty", "selfcare", "hobbies", "goals", "shopping", "career", "wardrobe"];
+    expect(placeAfter(order, "selfcare", ["wardrobe", "shopping"])).toEqual(["dashboard", "beauty", "selfcare", "wardrobe", "shopping", "hobbies", "goals", "career"]);
+    expect(placeAfter(["a", "b"], "x", ["b"])).toEqual(["a", "b"]); // sem âncora: não mexe
+    expect(placeAfter(["selfcare", "a"], "selfcare", ["wardrobe"])).toEqual(["selfcare", "wardrobe", "a"]); // inclui quem faltava
   });
 });

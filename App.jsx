@@ -10,10 +10,11 @@ import {
 import { cleanSelfCareTitle, syncSelfCareSessions } from "./src/lib/selfCareSync.js";
 import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
 import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
+import { analyzeBackground, contentBox, frameBox, photoReport, removeBackground, sharpness, subjectBox } from "./src/lib/garmentPhoto.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceTitle, referencedPhotoIds, removeLook, removePiece,
-  searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces, dropWheringOriginals, importPhotoSources,
+  searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces, dropWheringOriginals, importPhotoSources, stripWheringNotes, cleanWheringNotes, placeAfter,
 } from "./src/lib/wardrobe.js";
 import {
   applyCardInvoiceChanges, financeEntriesForProcedure, financeSettingsFromEntries, financeSettingsSignature,
@@ -1677,6 +1678,18 @@ const GlobalStyle = () => (
     .cr-ward-import { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
     .cr-ward-import:hover { color: var(--ink); }
     .cr-ward-import:disabled { cursor: default; opacity: 0.7; }
+    .cr-care-symbol { flex: 0 0 auto; }
+    .cr-ward-pic-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 0 0 auto; }
+    .cr-ward-adjust-btn { background: none; border: none; font: inherit; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; padding: 2px 4px; }
+    .cr-ward-adjust { max-width: 280px; margin: 0 auto 12px; }
+    .cr-ward-report { margin: 6px 0 8px; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
+    .cr-ward-report p { margin: 2px 0; }
+    .cr-ward-report .is-ok { color: var(--ink); display: flex; align-items: center; gap: 4px; }
+    .cr-ward-chip .cr-care-symbol { margin: -2px 0; }
+    .cr-ward-care { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+    .cr-ward-care-item { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 11.5px; color: var(--ink-soft); line-height: 1.25; }
+    .cr-ward-care-item .cr-care-symbol { color: var(--ink); }
+    .cr-ward-shoplink { width: 100%; justify-content: center; margin-top: 10px; }
     .cr-ward-card { position: relative; min-width: 0; }
     .cr-ward-card-open, .cr-ward-cat, .cr-ward-album, .cr-ward-look-card {
       display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; min-width: 0; padding: 0; border: none;
@@ -12509,6 +12522,123 @@ async function readWardrobeFiles(fileList) {
   return out;
 }
 
+// Símbolos de cuidado da etiqueta (desenho simples no padrão internacional).
+const CARE_ID_BY_LABEL = Object.fromEntries(WARDROBE_CARE.map(([id, label]) => [label, id]));
+const TUB = "M3 9 L5.2 19 H18.8 L21 9 M3 9 q2.25 -2.2 4.5 0 t4.5 0 t4.5 0 t4.5 0";
+const IRON = "M3.5 18 H20.5 L19 11 Q18.4 9 16 9 H8 Q5.8 9 5 11.5 Z M8 9 V6.5 H17";
+const CROSS = "M3 3 L21 21 M21 3 L3 21";
+function CareSymbol({ label, size = 20 }) {
+  const id = CARE_ID_BY_LABEL[label];
+  if (!id) return null;
+  const parts = {
+    maquina: [TUB], 30: [TUB], 40: [TUB], mao: [TUB, "M10.5 15 V10.5 a1 1 0 0 1 2 0 V13 M12.5 12 a1 1 0 0 1 2 0 v2.5 M10.5 13.5 L9.4 12.6 a0.9 0.9 0 0 0 -1.3 1.2 L10.6 17"],
+    naolavar: [TUB, CROSS], alvejante: ["M12 3.5 L21.5 20 H2.5 Z"], semalvejante: ["M12 3.5 L21.5 20 H2.5 Z", CROSS],
+    natural: ["M4 4 H20 V20 H4 Z", "M4 8 Q12 14 20 8"], secadora: ["M4 4 H20 V20 H4 Z", "M12 7 a5 5 0 1 0 0.01 0"],
+    semsecadora: ["M4 4 H20 V20 H4 Z", "M12 7 a5 5 0 1 0 0.01 0", CROSS], passar: [IRON], ferrobaixo: [IRON], naopassar: [IRON, CROSS],
+    aseco: ["M12 4 a8 8 0 1 0 0.01 0"], naoaseco: ["M12 4 a8 8 0 1 0 0.01 0", CROSS],
+  }[id];
+  return (
+    <svg className="cr-care-symbol" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {parts.map((d, i) => <path key={i} d={d} />)}
+      {(id === "30" || id === "40") && <text x="12" y="17.2" textAnchor="middle" fontSize="7" fontWeight="600" fill="currentColor" stroke="none">{id}</text>}
+      {id === "ferrobaixo" && <circle cx="12" cy="14.5" r="1.1" fill="currentColor" stroke="none" />}
+    </svg>
+  );
+}
+
+// Tratamento da foto da peça: tira fundo liso, corta as sobras e enquadra (zoom), avaliando a qualidade.
+const loadImageEl = (src) => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = src; });
+async function treatGarmentPhoto(src, { zoom = 1, removeBg = true } = {}) {
+  const im = await loadImageEl(src);
+  const scale = Math.min(1, 1000 / Math.max(im.naturalWidth, im.naturalHeight));
+  const w = Math.max(1, Math.round(im.naturalWidth * scale)), h = Math.max(1, Math.round(im.naturalHeight * scale));
+  const work = document.createElement("canvas"); work.width = w; work.height = h;
+  const ctx = work.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(im, 0, 0, w, h);
+  const image = ctx.getImageData(0, 0, w, h);
+  const bg = analyzeBackground(image);
+  let removed = false;
+  if (removeBg && bg.kind === "plain") {
+    const copy = { data: new Uint8ClampedArray(image.data), width: w, height: h };
+    const result = removeBackground(copy, bg.color);
+    const box = contentBox(copy);
+    // só aceita se sobrou uma peça de verdade (nem tudo virou fundo, nem nada saiu)
+    if (box && result.removed > 0.04 && result.removed < 0.96 && box.w * box.h > w * h * 0.04) { image.data.set(copy.data); removed = true; ctx.putImageData(image, 0, 0); }
+  }
+  const transparent = bg.kind === "transparent" || removed;
+  // sem fundo: corta no recorte; fundo liso que não saiu (ex.: peça branca no branco): corta pelo contraste
+  const found = transparent ? contentBox(image) : bg.kind === "plain" ? subjectBox(image, bg.color) : null;
+  const box = found || { x: 0, y: 0, w, h };
+  const trimmed = !!found && (box.w < w * 0.97 || box.h < h * 0.97);
+  const frame = frameBox(box, zoom);
+  const outScale = Math.min(1, 900 / Math.max(frame.w, frame.h));
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(frame.w * outScale)); out.height = Math.max(1, Math.round(frame.h * outScale));
+  const octx = out.getContext("2d");
+  if (!transparent) { octx.fillStyle = "#FFFFFF"; octx.fillRect(0, 0, out.width, out.height); }
+  octx.imageSmoothingQuality = "high";
+  octx.drawImage(work, -frame.x * outScale, -frame.y * outScale, w * outScale, h * outScale);
+  let result = transparent ? out.toDataURL("image/webp", 0.86) : out.toDataURL("image/jpeg", 0.85);
+  if (transparent && !result.startsWith("data:image/webp")) result = out.toDataURL("image/png");
+  const report = photoReport({ background: bg.kind, removed, contentW: box.w / scale, contentH: box.h / scale, sharpness: sharpness(image) });
+  return { src: result, report, removed, trimmed, background: bg.kind };
+}
+
+function PhotoAdjustModal({ src, onApply, onClose }) {
+  const [zoom, setZoom] = useState(1);
+  const [removeBg, setRemoveBg] = useState(true);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    setBusy(true);
+    const t = setTimeout(() => {
+      treatGarmentPhoto(src, { zoom, removeBg }).then((r) => { if (alive) { setResult(r); setBusy(false); } })
+        .catch(() => { if (alive) { setBusy(false); notify("Não consegui tratar essa foto."); } });
+    }, 120);
+    return () => { alive = false; clearTimeout(t); };
+  }, [src, zoom, removeBg]);
+  return (
+    <Modal title="Ajustar foto" onClose={onClose}>
+      <div className="cr-ward-adjust">
+        {result ? <img className="cr-ward-photo" src={result.src} alt="Prévia da foto" style={{ opacity: busy ? 0.6 : 1 }} />
+          : <div className="cr-ward-photo is-empty">Tratando…</div>}
+      </div>
+      <div className="cr-field">
+        <label className="cr-ward-label" htmlFor="ward-zoom">Tamanho da peça na foto</label>
+        <div className="cr-row" style={{ gap: 10 }}>
+          <span aria-hidden="true" style={{ fontSize: 12 }}>−</span>
+          <input id="ward-zoom" type="range" min="0.6" max="1.6" step="0.02" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ flex: 1, accentColor: "var(--ink)" }} />
+          <span aria-hidden="true" style={{ fontSize: 12 }}>+</span>
+        </div>
+      </div>
+      {result && result.background !== "transparent" && (
+        <label className="cr-row" style={{ gap: 8, fontSize: 13.5, marginBottom: 8 }}>
+          <input type="checkbox" checked={removeBg} onChange={(e) => setRemoveBg(e.target.checked)} /> Tirar o fundo
+        </label>
+      )}
+      {result && <PhotoReportNote result={result} />}
+      <div className="cr-row" style={{ gap: 8, marginTop: 10 }}>
+        <button type="button" className="cr-btn" style={{ flex: 1, justifyContent: "center" }} onClick={onClose}>Cancelar</button>
+        <button type="button" className="cr-btn primary" style={{ flex: 1, justifyContent: "center" }} disabled={!result || busy} onClick={() => onApply(result)}><Check size={15} /> Aplicar</button>
+      </div>
+    </Modal>
+  );
+}
+
+function PhotoReportNote({ result }) {
+  const ok = [];
+  if (result.removed) ok.push("Fundo removido");
+  if (result.background === "transparent") ok.push("Foto já sem fundo");
+  if (!result.removed && result.trimmed) ok.push("Sobras cortadas");
+  return (
+    <div className="cr-ward-report">
+      {ok.length > 0 && <p className="is-ok"><Check size={13} /> {ok.join(" · ")} · no padrão do armário</p>}
+      {result.report.map((msg) => <p key={msg}>{msg}</p>)}
+    </div>
+  );
+}
+
 function PhotoButtons({ onPhotos, galleryLabel = "Galeria", multiple = true }) {
   const galleryRef = useRef(null);
   const cameraRef = useRef(null);
@@ -12523,7 +12653,7 @@ function PhotoButtons({ onPhotos, galleryLabel = "Galeria", multiple = true }) {
   );
 }
 
-function WardrobeChips({ options, value, onChange, multiple = false, swatches = false, label }) {
+function WardrobeChips({ options, value, onChange, multiple = false, swatches = false, label, icon }) {
   const selected = multiple ? value || [] : value ? [value] : [];
   return (
     <div className="cr-ward-chips" role="group" aria-label={label}>
@@ -12533,6 +12663,7 @@ function WardrobeChips({ options, value, onChange, multiple = false, swatches = 
           <button key={option} type="button" className={`cr-ward-chip ${on ? "is-on" : ""}`} aria-pressed={on}
             onClick={() => onChange(multiple ? toggleInList(selected, option) : on ? "" : option)}>
             {swatches && <span className="cr-ward-swatch" style={{ background: WARDROBE_COLOR_HEX[option] || "#ddd" }} aria-hidden="true" />}
+            {icon && icon(option)}
             {option}
           </button>
         );
@@ -12638,7 +12769,21 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
   const [newStore, setNewStore] = useState(null);
   const [editStores, setEditStores] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [treating, setTreating] = useState(false);
+  const [adjusting, setAdjusting] = useState(null); // índice da foto
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
+  // Foto nova: trata na hora (fundo, enquadramento, qualidade); a original fica guardada para reajustar.
+  const addPhotos = async (list) => {
+    setTreating(true);
+    const treated = [];
+    for (const src of list) {
+      try { const r = await treatGarmentPhoto(src); treated.push({ src: r.src, original: src, result: r }); }
+      catch { treated.push({ src }); }
+    }
+    setPics((current) => [...current, ...treated]);
+    setTreating(false);
+  };
+  const lastReport = [...pics].reverse().find((p) => p.result)?.result;
   const field = (label, control, hint) => (
     <div className="cr-field"><label className="cr-ward-label">{label}{hint && <span> · {hint}</span>}</label>{control}</div>
   );
@@ -12661,14 +12806,19 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
           {pics.length > 0 && (
             <div className="cr-ward-pics">
               {pics.map((pic, index) => (
-                <div className="cr-ward-pic" key={pic.id || index}>
-                  <img src={pic.src} alt="" />
-                  <button type="button" aria-label="Remover foto" onClick={() => setPics(pics.filter((_, i) => i !== index))}><X size={13} /></button>
+                <div className="cr-ward-pic-wrap" key={pic.id || index}>
+                  <div className="cr-ward-pic">
+                    <img src={pic.src} alt="" />
+                    <button type="button" aria-label="Remover foto" onClick={() => setPics(pics.filter((_, i) => i !== index))}><X size={13} /></button>
+                  </div>
+                  <button type="button" className="cr-ward-adjust-btn" onClick={() => setAdjusting(index)}>Ajustar</button>
                 </div>
               ))}
             </div>
           )}
-          <div className="cr-row" style={{ flexWrap: "wrap", gap: 6 }}><PhotoButtons galleryLabel="Galeria" onPhotos={(list) => setPics([...pics, ...list.map((src) => ({ src }))])} /></div>
+          {treating && <p className="cr-sub" style={{ margin: "6px 0" }}>Tratando a foto…</p>}
+          {!treating && lastReport && <PhotoReportNote result={lastReport} />}
+          <div className="cr-row" style={{ flexWrap: "wrap", gap: 6 }}><PhotoButtons galleryLabel="Galeria" onPhotos={addPhotos} /></div>
         </>
       ), "galeria ou câmera")}
       {field("Nome da peça", <input className="cr-input" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ex.: Blusa de linho" />, "opcional")}
@@ -12711,10 +12861,14 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
         <div style={{ flex: "1 1 160px" }}>{field("Data da compra", <input className="cr-input" type="date" value={form.purchaseDate} onChange={(e) => set({ purchaseDate: e.target.value })} />, "opcional")}</div>
       </div>
       {field("Comentários", <textarea className="cr-textarea" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />, "opcional")}
-      {field("Cuidados", <WardrobeChips label="Cuidados" multiple options={WARDROBE_CARE.map(([, label]) => label)} value={form.care} onChange={(care) => set({ care })} />, "símbolos da etiqueta")}
+      {field("Cuidados", <WardrobeChips label="Cuidados" multiple options={WARDROBE_CARE.map(([, label]) => label)} value={form.care} onChange={(care) => set({ care })} icon={(label) => <CareSymbol label={label} />} />, "símbolos da etiqueta")}
       <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={saving} onClick={submit}>
         <Check size={15} /> {saving ? "Salvando…" : "Salvar peça"}
       </button>
+      {adjusting !== null && pics[adjusting] && (
+        <PhotoAdjustModal src={pics[adjusting].original || pics[adjusting].src} onClose={() => setAdjusting(null)}
+          onApply={(r) => { const base = pics[adjusting].original || pics[adjusting].src; setPics(pics.map((p, i) => (i === adjusting ? { src: r.src, original: base, result: r } : p))); setAdjusting(null); }} />
+      )}
       {editStores && <StoresEditorModal stores={stores} onClose={() => setEditStores(false)}
         onSave={(next, renames) => { onSaveStores(next, renames); if (renames[form.store]) set({ store: renames[form.store] }); setEditStores(false); }} />}
     </Modal>
@@ -12746,17 +12900,17 @@ function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, on
               ))}
             </div>
           )}
+          {piece.link && <button type="button" className="cr-btn cr-ward-shoplink" onClick={() => openExternalLink(siteUrl(piece.link))}><ExternalLink size={14} /> Ver a peça na loja</button>}
         </div>
         <div>
           <dl className="cr-ward-facts">
             {rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd>{v}</dd></div>))}
           </dl>
-          {piece.link && <p style={{ margin: "10px 0" }}><button type="button" className="cr-btn" onClick={() => openExternalLink(siteUrl(piece.link))}><ExternalLink size={14} /> Ver a peça na loja</button></p>}
           {piece.notes && <p style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{piece.notes}</p>}
           {piece.care.length > 0 && (
             <>
               <p className="cr-ward-label" style={{ marginTop: 14 }}>Cuidados</p>
-              <div className="cr-ward-chips">{piece.care.map((c) => <span key={c} className="cr-chip">{c}</span>)}</div>
+              <div className="cr-ward-care">{piece.care.map((c) => <span key={c} className="cr-ward-care-item"><CareSymbol label={c} size={26} /><span>{c}</span></span>)}</div>
             </>
           )}
           <div className="cr-ward-actions">
@@ -12957,7 +13111,8 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
       const srcs = importPhotoSources(item);
       const ids = srcs.length ? await savePhotos(srcs) : [];
       if (ids === null) { failed = true; break; }
-      done.push({ ...item, id: uid(), photos: ids, createdAt: item.createdAt || new Date().toISOString() });
+      const notes = String(item.sourceId || "").startsWith("whering:") ? stripWheringNotes(item.notes) : item.notes;
+      done.push({ ...item, notes, id: uid(), photos: ids, createdAt: item.createdAt || new Date().toISOString() });
       setImporting({ done: done.length, total: fresh.length });
     }
     if (done.length) setWardrobe((current) => mergeImportedPieces(normalizeWardrobe(current), done));
@@ -13254,10 +13409,10 @@ const NAV = [
   { id: "study", label: "Estudos", icon: GraduationCap },
   { id: "beauty", label: "Procedimentos Estéticos", icon: Sparkles },
   { id: "selfcare", label: "Self-Care & Bem-estar", icon: Flame },
+  { id: "wardrobe", label: "Armário digital", icon: Shirt },
+  { id: "shopping", label: "Wishlist", icon: Wallet },
   { id: "hobbies", label: "Hobbies", icon: Sparkle },
   { id: "goals", label: "Metas", icon: Target },
-  { id: "shopping", label: "Wishlist", icon: Wallet },
-  { id: "wardrobe", label: "Armário digital", icon: Shirt },
   { id: "career", label: "Carreira", icon: Briefcase },
   { id: "vision", label: "Vision Board", icon: ImageIcon },
   { id: "apps", label: "Meus Apps", icon: Link2 },
@@ -13596,8 +13751,10 @@ export default function App({ onSignOut }) {
       { let w = normalizeWardrobe(wardrobeSaved);
         let wardrobeValue = wardrobeSaved;
         // Peças vindas do Whering: tira (uma vez) a segunda foto, que veio com fundo preto; só apaga depois de salvar.
-        if (!w.wheringOriginalsRemoved && w.pieces.some((p) => String(p.sourceId || "").startsWith("whering:"))) {
+        // e tira dos comentários as linhas de ocasiões/estilo que a importação escreveu.
+        if ((!w.wheringOriginalsRemoved || !w.wheringNotesCleaned) && w.pieces.some((p) => String(p.sourceId || "").startsWith("whering:"))) {
           const cleaned = dropWheringOriginals(w);
+          cleaned.data = cleanWheringNotes(cleaned.data);
           if (await storageSet(KEYS.wardrobe, cleaned.data) !== false) {
             w = cleaned.data; wardrobeValue = cleaned.data;
             cleaned.photoIds.forEach((id) => { Promise.resolve(storageDelete(WARDROBE_PHOTO_KEY(id))).catch((error) => console.error("Falha ao apagar foto do armário", error)); });
@@ -13666,8 +13823,16 @@ export default function App({ onSignOut }) {
     if (!loaded || settings.navigationOrderVersion === NAV_ORDER_VERSION) return;
     const orderedPages = NAV.filter((item) => item.id !== "settings" && !(settings.deletedPages || []).includes(item.id)).map((item) => item.id);
     orderedPages.push(...pages.map((page) => `page:${page.id}`));
-    setSettings({ ...settings, pageOrder: orderedPages, navigationOrderVersion: NAV_ORDER_VERSION });
+    setSettings({ ...settings, pageOrder: orderedPages, navigationOrderVersion: NAV_ORDER_VERSION, wardrobeNavPlaced: true });
   }, [loaded, pages, settings, setSettings]);
+  // Uma vez: Armário digital logo abaixo de Self-Care, e Wishlist logo abaixo do Armário (o resto da sua ordem fica igual).
+  useEffect(() => {
+    if (!loaded || settings.navigationOrderVersion !== NAV_ORDER_VERSION || settings.wardrobeNavPlaced) return;
+    const order = settings.pageOrder || [];
+    const deleted = settings.deletedPages || [];
+    const ids = ["wardrobe", "shopping"].filter((id) => !deleted.includes(id));
+    setSettings({ ...settings, pageOrder: placeAfter(order, "selfcare", ids), wardrobeNavPlaced: true });
+  }, [loaded, settings, setSettings]);
   const setStudy = useCallback((v) => { setStudyState(v); return storageSet(KEYS.study, v); }, []);
   const setCareer = useCallback((v) => { setCareerState(v); return storageSet(KEYS.career, v); }, []);
   const setRoutines = useCallback((v) => { setRoutinesState(v); return storageSet(KEYS.routines, v); }, []);
