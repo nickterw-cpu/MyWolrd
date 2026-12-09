@@ -6449,7 +6449,7 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
           <h1 className="cr-h1 cr-serif">Estudos</h1>
           <button type="button" className="cr-btn" style={{ margin: "6px 0 8px", padding: "6px 12px", fontSize: 13 }}
             onClick={() => openExternalLink("https://drive.google.com/drive/folders/1j76t4rnGfeA5KC7YTqALuJyioiClDGmH")} title="Abrir a pasta de estudos no Google Drive">
-            <HardDrive size={14} /> Meu Drive
+            <HardDrive size={14} /> Meus estudos
           </button>
           <p className="cr-sub">{studyAreas.length} áreas e {totalCourses} cursos. Cada área reúne vários cursos.</p>
         </div>
