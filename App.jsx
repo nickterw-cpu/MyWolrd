@@ -10,7 +10,7 @@ import {
 import { cleanSelfCareTitle, syncSelfCareSessions } from "./src/lib/selfCareSync.js";
 import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
 import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
-import { frameBox } from "./src/lib/garmentPhoto.js";
+import { garmentBox, zoomFrame } from "./src/lib/garmentPhoto.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceTitle, referencedPhotoIds, removeLook, removePiece,
@@ -12547,12 +12547,22 @@ function CareSymbol({ label, size = 20 }) {
   );
 }
 
-// Ajuste da foto da peça: aumenta ou diminui a peça dentro do cartão (corta as bordas ou deixa sobra em volta).
+// Ajuste da foto da peça: zoom leve que aproxima a roupa sem nunca cortá-la.
 const loadImageEl = (src) => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = src; });
-async function resizeGarmentPhoto(src, zoom = 1) {
+async function findGarmentBox(im) {
+  const w = im.naturalWidth, h = im.naturalHeight;
+  const scale = Math.min(1, 600 / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(im, 0, 0, c.width, c.height);
+  const b = garmentBox(ctx.getImageData(0, 0, c.width, c.height));
+  const x = Math.floor(b.x / scale), y = Math.floor(b.y / scale);
+  return { x, y, w: Math.min(w, Math.ceil((b.x + b.w) / scale)) - x, h: Math.min(h, Math.ceil((b.y + b.h) / scale)) - y };
+}
+async function zoomGarmentPhoto(src, box, t) {
   const im = await loadImageEl(src);
   const w = im.naturalWidth, h = im.naturalHeight;
-  const frame = frameBox({ x: 0, y: 0, w, h }, zoom);
+  const frame = zoomFrame(w, h, box || await findGarmentBox(im), t);
   const scale = Math.min(1, 1000 / Math.max(frame.w, frame.h));
   const out = document.createElement("canvas");
   out.width = Math.max(1, Math.round(frame.w * scale)); out.height = Math.max(1, Math.round(frame.h * scale));
@@ -12561,24 +12571,32 @@ async function resizeGarmentPhoto(src, zoom = 1) {
   if (!keepsTransparency) { ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, out.width, out.height); }
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(im, -frame.x * scale, -frame.y * scale, w * scale, h * scale);
-  if (!keepsTransparency) return out.toDataURL("image/jpeg", 0.86);
-  const webp = out.toDataURL("image/webp", 0.86);
+  if (!keepsTransparency) return out.toDataURL("image/jpeg", 0.88);
+  const webp = out.toDataURL("image/webp", 0.88);
   return webp.startsWith("data:image/webp") ? webp : out.toDataURL("image/png");
 }
 
 function PhotoAdjustModal({ src, onApply, onClose }) {
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(0);
+  const [box, setBox] = useState(null);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(true);
   useEffect(() => {
     let alive = true;
+    loadImageEl(src).then(findGarmentBox).then((b) => { if (alive) setBox(b); })
+      .catch(() => { if (alive) { setBusy(false); notify("Não consegui abrir essa foto."); } });
+    return () => { alive = false; };
+  }, [src]);
+  useEffect(() => {
+    if (!box) return undefined;
+    let alive = true;
     setBusy(true);
     const t = setTimeout(() => {
-      resizeGarmentPhoto(src, zoom).then((r) => { if (alive) { setPreview(r); setBusy(false); } })
+      zoomGarmentPhoto(src, box, zoom).then((r) => { if (alive) { setPreview(r); setBusy(false); } })
         .catch(() => { if (alive) { setBusy(false); notify("Não consegui abrir essa foto."); } });
-    }, 120);
+    }, 80);
     return () => { alive = false; clearTimeout(t); };
-  }, [src, zoom]);
+  }, [src, box, zoom]);
   return (
     <Modal title="Ajustar foto" onClose={onClose}>
       <div className="cr-ward-adjust">
@@ -12586,10 +12604,10 @@ function PhotoAdjustModal({ src, onApply, onClose }) {
           : <div className="cr-ward-photo is-empty">Carregando…</div>}
       </div>
       <div className="cr-field">
-        <label className="cr-ward-label" htmlFor="ward-zoom">Tamanho da peça na foto</label>
+        <label className="cr-ward-label" htmlFor="ward-zoom">Aproximar a roupa</label>
         <div className="cr-row" style={{ gap: 10 }}>
           <span aria-hidden="true" style={{ fontSize: 12 }}>−</span>
-          <input id="ward-zoom" type="range" min="0.6" max="3" step="0.02" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ flex: 1, accentColor: "var(--ink)" }} />
+          <input id="ward-zoom" type="range" min="0" max="1" step="0.02" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ flex: 1, accentColor: "var(--ink)" }} />
           <span aria-hidden="true" style={{ fontSize: 12 }}>+</span>
         </div>
       </div>
