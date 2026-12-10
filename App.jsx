@@ -37,6 +37,7 @@ import {
 } from "./src/lib/financeIntegration.js";
 import { buildCardInvoices, cardInvoiceDueDate, defaultInvoicePaymentDate, ensureInvoiceRecord } from "./src/lib/cardInvoices.js";
 import { notify } from "./src/components/ToastHost.jsx";
+import { CALENDAR_REFRESH_EVERY_MS, calendarRefreshDue, findMeetLink, gcalDateStr, gcalLocalStr, parseICS } from "./src/lib/ics.js";
 import {
   Home, CalendarDays, Target, Repeat, Wallet, NotebookPen, Link2, Settings as SettingsIcon,
   Plus, Trash2, Pencil, X, Check, Search, Download, Upload, Sparkles, Flame, ChevronLeft, ChevronRight,
@@ -1714,6 +1715,12 @@ const GlobalStyle = () => (
     .cr-ward-care-item .cr-care-symbol { color: var(--ink); }
     .cr-ward-shoplink { width: 100%; justify-content: center; margin-top: 10px; }
     .cr-ward-card { position: relative; min-width: 0; }
+    .cr-ward-card-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; margin-top: 6px; min-width: 0; }
+    .cr-ward-card-info { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; flex: 1; padding-top: 6px; }
+    .cr-ward-card-store { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+    .cr-ward-card-link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 2px 0; min-height: 28px; font: inherit; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
+    .cr-ward-card-actions { display: flex; gap: 0; flex-shrink: 0; }
+    .cr-ward-card-actions .cr-btn { justify-content: center; min-height: 36px; min-width: 36px; padding: 4px; }
     .cr-ward-card-open, .cr-ward-cat, .cr-ward-album, .cr-ward-look-card {
       display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; min-width: 0; padding: 0; border: none;
       background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; position: relative;
@@ -1827,6 +1834,9 @@ const GlobalStyle = () => (
     }
     .cr-summary-block .cr-label { padding-right: 18px; }
     .cr-summary-value { font-size: 20px; margin: 4px 0 0; overflow-wrap: anywhere; }
+    .cr-summary-value.is-money { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; max-width: 100%; }
+    @supports (container-type: inline-size) { .cr-summary-block { container-type: inline-size; } .cr-summary-value.is-money { font-size: clamp(12px, 12cqi, 20px); } .cr-summary-value.is-money.is-compact { font-size: clamp(12px, 11cqi, 15px); } }
+    .cr-money { white-space: nowrap; }
     .cr-summary-value.is-compact { font-size: 15px; font-weight: 700; }
     .cr-summary-block.is-compact { padding: 10px 12px; }
     .cr-summary-arrow { position: absolute; top: 12px; right: 10px; color: var(--ink-soft); opacity: 0.6; transition: opacity 0.15s, transform 0.15s; }
@@ -1880,7 +1890,9 @@ const GlobalStyle = () => (
     .cr-quickbox-item { display: grid; gap: 2px; padding: 4px 6px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
     .cr-quickbox-item:hover, .cr-quickbox-item:focus-visible { background: #F6F1EA; outline: none; }
     .cr-quickbox-item .cr-label { margin: 0; }
-    .cr-quickbox-number { font-family: 'Fraunces Variable', serif; font-size: clamp(22px, 5vw, 32px); line-height: 1.15; overflow-wrap: anywhere; }
+    .cr-quickbox-number { font-family: 'Fraunces Variable', serif; font-size: clamp(18px, 4.6vw, 30px); line-height: 1.15; white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
+    /* o valor nunca quebra no meio: a fonte acompanha a largura do card */
+    @supports (container-type: inline-size) { .cr-quickbox-item { container-type: inline-size; } .cr-quickbox-number { font-size: clamp(13px, 12.5cqi, 30px); } .cr-quickbox-total .cr-quickbox-number { font-size: clamp(18px, 7cqi, 32px); } }
     .cr-quickbox-track { height: 6px; margin-top: 12px; border-radius: 999px; background: #EFE8DE; overflow: hidden; }
     .cr-quickbox-track > div { height: 100%; border-radius: 999px; transition: width 0.3s; }
     /* Treino semanal */
@@ -3721,7 +3733,8 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
   const [editing, setEditing] = useState(null);
   const [tab, setTab] = useState("visao");
   const [filterStatus, setFilterStatus] = useState("todos");
-  const [selectedMonth, setSelectedMonth] = useState(() => localDateStr(new Date()).slice(0, 7));
+  // Mês de referência padrão: o mês anterior ao atual (em dezembro, abre em novembro).
+  const [selectedMonth, setSelectedMonth] = useState(() => addMonths(`${localDateStr(new Date()).slice(0, 7)}-01`, -1).slice(0, 7));
   const [invoiceExpenseCardId, setInvoiceExpenseCardId] = useState("");
   const [invoiceExpenseMonth, setInvoiceExpenseMonth] = useState("");
   const [editingInvoiceCard, setEditingInvoiceCard] = useState(null);
@@ -4598,7 +4611,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                   </div>
                   <button type="button" className="cr-invoice-total cr-summary-inline" onClick={() => showDetail("invoice")} title="Ver de onde vem este valor">
                     <span className="cr-serif" style={{ fontSize: 16 }}>Total da fatura</span>
-                    <span className="cr-serif" style={{ fontSize: 22 }}>{fmtBRL(total)} <ChevronRight size={15} className="cr-summary-arrow-inline" aria-hidden="true" /></span>
+                    <span className="cr-serif cr-money" style={{ fontSize: 22, color: status === "paga" ? "#5C7A56" : undefined }} title={status === "paga" ? "Fatura paga" : undefined}>{fmtBRL(total)} <ChevronRight size={15} className="cr-summary-arrow-inline" aria-hidden="true" /></span>
                   </button>
                   <div className="cr-grid cr-grid-3" style={{ marginBottom: 12, gap: 10 }}>
                     <SummaryBlock compact label="Já pago" value={fmtBRL(paid)} onClick={() => showDetail("invoicePaid")} />
@@ -4690,7 +4703,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                         onClick={() => showInvoiceMonth(invoice.month)} aria-current={invoice.month === selectedMonth ? "true" : undefined}>
                         <span className="cr-serif">{monthLabel(invoice.month)}</span>
                         <span className="cr-chip" style={invoice.status === "paga" ? { background: "#E3EBDF", color: "#4F6B49" } : { background: "#FBEBD4", color: "#96631C" }}>{invoice.status === "paga" ? "Paga" : "Aberta"}</span>
-                        <strong>{fmtBRL(invoice.total)}</strong>
+                        <strong className="cr-money" style={invoice.status === "paga" ? { color: "#5C7A56" } : undefined}>{fmtBRL(invoice.total)}</strong>
                       </button>
                     ))}
                   </div>
@@ -4755,7 +4768,7 @@ function SummaryBlock({ label, value, valueStyle, onClick, compact = false }) {
     <button type="button" className={`cr-card cr-summary-block ${compact ? "is-compact" : ""}`} onClick={onClick}
       title="Ver de onde vem este valor" aria-label={`${label}: ver os lançamentos que compõem este valor`}>
       <span className="cr-label">{label}</span>
-      <span className={compact ? "cr-summary-value is-compact" : "cr-serif cr-summary-value"} style={valueStyle}>{value}</span>
+      <span className={`${compact ? "cr-summary-value is-compact" : "cr-serif cr-summary-value"}${typeof value === "string" && value.includes("R$") ? " is-money" : ""}`} style={valueStyle}>{value}</span>
       <ChevronRight size={15} className="cr-summary-arrow" aria-hidden="true" />
     </button>
   );
@@ -7191,11 +7204,6 @@ function fmtCalendarDate(dateStr) {
   const year = dateStr.slice(0, 4);
   return year === String(new Date().getFullYear()) ? fmtDateShort(dateStr) : `${fmtDateShort(dateStr)}/${year}`;
 }
-function gcalLocalStr(d) {
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function gcalDateStr(d) { return gcalLocalStr(d).slice(0, 10); }
 
 // eventos que caem num dia (dia inteiro: o fim do Google é exclusivo)
 function gcalOnDay(events, day) {
@@ -7203,115 +7211,6 @@ function gcalOnDay(events, day) {
     if (e.ad) return day >= gcalDayOf(e.s) && day < (gcalDayOf(e.e) || addDays(gcalDayOf(e.s), 1));
     return gcalDayOf(e.s) === day;
   }).sort((a, b) => (a.ad === b.ad ? (a.s || "").localeCompare(b.s || "") : a.ad ? -1 : 1));
-}
-
-function findMeetLink(text) {
-  const m = (text || "").match(/https:\/\/meet\.google\.com\/[a-z0-9-]+/i);
-  return m ? m[0] : "";
-}
-
-// ---------- leitura de arquivo .ics (exportado do Google Agenda)
-function parseICSDate(value, params) {
-  const v = (value || "").trim();
-  if (/^\d{8}$/.test(v)) return { str: `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`, allDay: true, date: new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8)) };
-  const m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);
-  if (!m) return null;
-  const d = m[7] ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
-  return { str: gcalLocalStr(d), allDay: false, date: d };
-}
-
-function expandRRule(rule, startDate, exdates, windowStart, windowEnd) {
-  const parts = {};
-  rule.split(";").forEach((kv) => { const [k, v] = kv.split("="); if (k) parts[k.toUpperCase()] = v; });
-  const freq = parts.FREQ;
-  const interval = Math.max(1, Number(parts.INTERVAL) || 1);
-  const count = parts.COUNT ? Number(parts.COUNT) : null;
-  let until = null;
-  if (parts.UNTIL) { const u = parseICSDate(parts.UNTIL.length === 8 ? parts.UNTIL : parts.UNTIL); until = u ? u.date : null; if (until && parts.UNTIL.length === 8) until = new Date(until.getTime() + 86399000); }
-  const dayMap = { MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, SU: 0 };
-  const byday = (parts.BYDAY || "").split(",").map((x) => dayMap[x.replace(/[^A-Z]/g, "")]).filter((x) => x !== undefined);
-  const out = [];
-  const ex = new Set(exdates);
-  let emitted = 0, guard = 0;
-  const push = (d) => {
-    if (until && d > until) return false;
-    if (count && emitted >= count) return false;
-    emitted++;
-    if (d >= windowStart && d <= windowEnd && !ex.has(gcalLocalStr(d))) out.push(new Date(d));
-    return true;
-  };
-  const cur = new Date(startDate);
-  if (freq === "DAILY") {
-    while (guard++ < 4000 && cur <= windowEnd) { if (!push(cur)) break; cur.setDate(cur.getDate() + interval); }
-  } else if (freq === "WEEKLY") {
-    const days = byday.length ? byday : [startDate.getDay()];
-    const weekStart = new Date(startDate); weekStart.setDate(weekStart.getDate() - weekStart.getDay());
-    while (guard++ < 1000 && weekStart <= windowEnd) {
-      for (const wd of [...days].sort((a, b) => a - b)) {
-        const d = new Date(weekStart); d.setDate(d.getDate() + wd);
-        d.setHours(startDate.getHours(), startDate.getMinutes(), 0, 0);
-        if (d < startDate) continue;
-        if (!push(d)) return out;
-      }
-      weekStart.setDate(weekStart.getDate() + 7 * interval);
-    }
-  } else if (freq === "MONTHLY") {
-    while (guard++ < 400 && cur <= windowEnd) { if (!push(cur)) break; cur.setMonth(cur.getMonth() + interval); }
-  } else if (freq === "YEARLY") {
-    while (guard++ < 100 && cur <= windowEnd) { if (!push(cur)) break; cur.setFullYear(cur.getFullYear() + interval); }
-  } else {
-    push(cur);
-  }
-  return out;
-}
-
-function parseICS(text) {
-  const lines = (text || "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "").split(/\r?\n/);
-  const raw = [];
-  let cur = null;
-  lines.forEach((line) => {
-    if (line === "BEGIN:VEVENT") { cur = { ex: [] }; return; }
-    if (line === "END:VEVENT") { if (cur) raw.push(cur); cur = null; return; }
-    if (!cur) return;
-    const idx = line.indexOf(":");
-    if (idx < 0) return;
-    const head = line.slice(0, idx), value = line.slice(idx + 1);
-    const name = head.split(";")[0].toUpperCase();
-    const unesc = (v) => v.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
-    if (name === "SUMMARY") cur.t = unesc(value);
-    else if (name === "DTSTART") cur.start = parseICSDate(value);
-    else if (name === "DTEND") cur.end = parseICSDate(value);
-    else if (name === "LOCATION") cur.loc = unesc(value);
-    else if (name === "DESCRIPTION") cur.desc = unesc(value);
-    else if (name === "RRULE") cur.rrule = value;
-    else if (name === "EXDATE") value.split(",").forEach((x) => { const d = parseICSDate(x); if (d) cur.ex.push(d.allDay ? d.str + "T00:00" : d.str); });
-    else if (name === "UID") cur.uid = value;
-    else if (name === "STATUS") cur.status = value;
-    else if (name === "URL") cur.url = value;
-    else if (name === "RECURRENCE-ID") cur.recId = parseICSDate(value);
-  });
-  const now = new Date();
-  const wStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
-  const wEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 365);
-  const overridden = new Set(raw.filter((r) => r.recId && r.uid).map((r) => r.uid + "|" + gcalDateStr(r.recId.date)));
-  const events = [];
-  raw.forEach((r) => {
-    if (!r.start || r.status === "CANCELLED") return;
-    const dur = r.end ? r.end.date.getTime() - r.start.date.getTime() : 0;
-    const base = { t: r.t || "(sem título)", ad: r.start.allDay, loc: r.loc || "", meet: findMeetLink((r.desc || "") + " " + (r.loc || "")), url: r.url || "", uid: r.uid || "", rec: !!(r.rrule || r.recId) };
-    const make = (d, i) => {
-      const s = r.start.allDay ? gcalDateStr(d) : gcalLocalStr(d);
-      const e = r.start.allDay ? gcalDateStr(new Date(d.getTime() + (dur || 86400000))) : gcalLocalStr(new Date(d.getTime() + dur));
-      return { ...base, id: (r.uid || uid()) + "_" + i + "_" + s, s, e };
-    };
-    if (r.rrule && !r.recId) {
-      const occ = expandRRule(r.rrule, r.start.date, r.ex, wStart, wEnd);
-      occ.forEach((d, i) => { if (!(r.uid && overridden.has(r.uid + "|" + gcalDateStr(d)))) events.push(make(d, i)); });
-    } else if (r.start.date >= wStart && r.start.date <= wEnd) {
-      events.push(make(r.start.date, 0));
-    }
-  });
-  return events.sort((a, b) => a.s.localeCompare(b.s));
 }
 
 async function callCalendarFunction(payload) {
@@ -13049,14 +12948,14 @@ function PiecePhoto({ piece, photos, className = "" }) {
   return <div className={`cr-ward-photo is-empty ${className}`} aria-hidden="true"><Shirt size={28} /></div>;
 }
 
-function PieceCard({ piece, photos, onOpen, onFavorite, selected, selectable }) {
+// Card da peça: só a foto, a loja, o link da loja e os botões favoritar / editar / excluir.
+function PieceCard({ piece, photos, onOpen, onFavorite, onEdit, onDelete, selected, selectable }) {
+  const label = piece.store || pieceTitle(piece);
   return (
     <div className={`cr-ward-card ${selected ? "is-selected" : ""}`}>
       <button type="button" className="cr-ward-card-open" onClick={onOpen} aria-pressed={selectable ? !!selected : undefined}
-        aria-label={selectable ? `${selected ? "Desmarcar" : "Escolher"} ${pieceTitle(piece)}` : `Abrir ${pieceTitle(piece)}`}>
+        aria-label={selectable ? `${selected ? "Desmarcar" : "Escolher"} ${label}` : `Abrir peça${piece.store ? ` da ${piece.store}` : ""}`}>
         <PiecePhoto piece={piece} photos={photos} />
-        {/* Só a foto; o nome aparece apenas em peça sem foto, para ela não ficar sem identificação. */}
-        {!(piece.photos || []).some((id) => photos[id]) && <span className="cr-ward-card-title">{pieceTitle(piece)}</span>}
       </button>
       {selectable && selected && <span className="cr-ward-check" aria-hidden="true"><Check size={14} /></span>}
       {onFavorite && (
@@ -13066,14 +12965,29 @@ function PieceCard({ piece, photos, onOpen, onFavorite, selected, selectable }) 
           <Heart size={16} fill={piece.favorite ? "currentColor" : "none"} />
         </button>
       )}
+      {!selectable && (onEdit || onDelete || piece.store || piece.link) && (
+        <div className="cr-ward-card-foot">
+          <div className="cr-ward-card-info">
+            {piece.store && <span className="cr-ward-card-store">{piece.store}</span>}
+            {piece.link && <button type="button" className="cr-ward-card-link" onClick={() => openExternalLink(siteUrl(piece.link))}><ExternalLink size={12} /> Ver na loja</button>}
+          </div>
+          {(onEdit || onDelete) && (
+            <div className="cr-ward-card-actions">
+              {onEdit && <button type="button" className="cr-btn ghost" aria-label="Editar peça" title="Editar" onClick={onEdit}><Pencil size={14} /></button>}
+              {onDelete && <button type="button" className="cr-btn ghost danger" aria-label="Excluir peça" title="Excluir" onClick={onDelete}><Trash2 size={14} /></button>}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function PieceGrid({ pieces, photos, onOpen, onFavorite }) {
+function PieceGrid({ pieces, photos, onOpen, onFavorite, onEdit, onDelete }) {
   return (
     <div className="cr-ward-grid">
-      {pieces.map((piece) => <PieceCard key={piece.id} piece={piece} photos={photos} onOpen={() => onOpen(piece)} onFavorite={onFavorite} />)}
+      {pieces.map((piece) => <PieceCard key={piece.id} piece={piece} photos={photos} onOpen={() => onOpen(piece)} onFavorite={onFavorite}
+        onEdit={onEdit && (() => onEdit(piece))} onDelete={onDelete && (() => onDelete(piece))} />)}
     </div>
   );
 }
@@ -13178,12 +13092,11 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
           <div className="cr-row" style={{ flexWrap: "wrap", gap: 6 }}><PhotoButtons galleryLabel="Galeria" onPhotos={addPhotos} /></div>
         </>
       ), "galeria ou câmera")}
+      {field("Seção do armário", (
+        <WardrobeChips label="Seção do armário" options={[...WARDROBE_CATEGORIES, ...(form.category && !WARDROBE_CATEGORIES.includes(form.category) ? [form.category] : [])]}
+          value={form.category} onChange={(category) => set({ category: category || form.category })} />
+      ), "onde a peça aparece na aba Categorias")}
       {field("Nome da peça", <input className="cr-input" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ex.: Blusa de linho" />, "opcional")}
-      {field("Categoria", (
-        <select className="cr-select" value={form.category} onChange={(e) => set({ category: e.target.value })}>
-          {[...WARDROBE_CATEGORIES, ...(WARDROBE_CATEGORIES.includes(form.category) ? [] : [form.category])].map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      ))}
       {field("Loja", (
         <>
           <WardrobeChips label="Loja" options={[...stores, ...(form.store && !stores.includes(form.store) ? [form.store] : [])]} value={form.store} onChange={(store) => set({ store })} />
@@ -13204,20 +13117,10 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
       {field("Marca", <input className="cr-input" value={form.brand} onChange={(e) => set({ brand: e.target.value })} />)}
       {field("Link da peça", <input className="cr-input" type="url" value={form.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" />, "opcional")}
       {field("Tamanho", <WardrobeChips label="Tamanho" options={[...WARDROBE_SIZES, ...(form.size && !WARDROBE_SIZES.includes(form.size) ? [form.size] : [])]} value={form.size} onChange={(size) => set({ size })} />)}
-      {field("Tecido / composição", (
-        <>
-          <WardrobeChips label="Tecido" options={WARDROBE_FABRICS} value={WARDROBE_FABRICS.includes(form.fabric) ? form.fabric : ""} onChange={(fabric) => set({ fabric })} />
-          <input className="cr-input" style={{ marginTop: 6 }} placeholder="Ou escreva a composição (ex.: 95% algodão, 5% elastano)"
-            value={WARDROBE_FABRICS.includes(form.fabric) ? "" : form.fabric} onChange={(e) => set({ fabric: e.target.value })} aria-label="Composição" />
-        </>
-      ))}
-      {field("Cor", <WardrobeChips label="Cor" multiple swatches options={WARDROBE_COLORS.map(([name]) => name)} value={form.colors} onChange={(colors) => set({ colors })} />, "uma ou mais")}
-      {field("Ocasião", <WardrobeChips label="Ocasião" multiple options={WARDROBE_OCCASIONS} value={form.occasions} onChange={(occasions) => set({ occasions })} />, "opcional")}
       <div className="cr-row" style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ flex: "1 1 160px" }}>{field("Preço", <input className="cr-input" inputMode="decimal" value={form.price} onChange={(e) => set({ price: e.target.value })} placeholder="R$" />, "opcional")}</div>
         <div style={{ flex: "1 1 160px" }}>{field("Data da compra", <input className="cr-input" type="date" value={form.purchaseDate} onChange={(e) => set({ purchaseDate: e.target.value })} />, "opcional")}</div>
       </div>
-      {field("Comentários", <textarea className="cr-textarea" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />, "opcional")}
       {field("Cuidados", <WardrobeChips label="Cuidados" multiple options={WARDROBE_CARE.map(([, label]) => label)} value={form.care} onChange={(care) => set({ care })} icon={(label) => <CareSymbol label={label} />} />, "símbolos da etiqueta")}
       <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={saving} onClick={submit}>
         <Check size={15} /> {saving ? "Salvando…" : "Salvar peça"}
@@ -13235,17 +13138,9 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
 function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, onDelete, onClose }) {
   const srcs = piece.photos.map((id) => photos[id]).filter(Boolean);
   const [main, setMain] = useState(0);
-  const inAlbums = albums.filter((a) => a.pieceIds.includes(piece.id)).map((a) => a.name);
-  const inLooks = looks.filter((l) => l.items.some((i) => i.pieceId === piece.id)).map((l) => l.name || "Look");
-  const rows = [
-    ["Categoria", piece.category], ["Loja", piece.store], ["Marca", piece.brand], ["Tamanho", piece.size],
-    ["Cor", piece.colors.join(", ")], ["Tecido", piece.fabric], ["Ocasião", piece.occasions.join(", ")],
-    ["Preço", piece.price ? fmtBRL(Number(String(piece.price).replace(/\./g, "").replace(",", ".")) || 0) : ""],
-    ["Data da compra", piece.purchaseDate ? fmtDateBR(piece.purchaseDate) : ""],
-    ["Álbuns", inAlbums.join(", ")], ["Looks", inLooks.join(", ")],
-  ].filter(([, v]) => v);
+  // Detalhe enxuto: só fotos, loja, link da loja e os botões.
   return (
-    <Modal title={pieceTitle(piece)} onClose={onClose}>
+    <Modal title={piece.store || "Peça"} onClose={onClose}>
       <div className="cr-ward-detail">
         <div>
           {srcs.length ? <img className="cr-ward-detail-photo" src={srcs[Math.min(main, srcs.length - 1)]} alt={pieceTitle(piece)} />
@@ -13260,15 +13155,8 @@ function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, on
           {piece.link && <button type="button" className="cr-btn cr-ward-shoplink" onClick={() => openExternalLink(siteUrl(piece.link))}><ExternalLink size={14} /> Ver a peça na loja</button>}
         </div>
         <div>
-          <dl className="cr-ward-facts">
-            {rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd>{v}</dd></div>))}
-          </dl>
-          {piece.notes && <p style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{piece.notes}</p>}
-          {piece.care.length > 0 && (
-            <>
-              <p className="cr-ward-label" style={{ marginTop: 14 }}>Cuidados</p>
-              <div className="cr-ward-care">{piece.care.map((c) => <span key={c} className="cr-ward-care-item"><CareSymbol label={c} size={26} /><span>{c}</span></span>)}</div>
-            </>
+          {piece.store && (
+            <dl className="cr-ward-facts"><div><dt>Loja</dt><dd>{piece.store}</dd></div></dl>
           )}
           <div className="cr-ward-actions">
             <button type="button" className="cr-btn" aria-pressed={piece.favorite} onClick={() => onFavorite(piece)}>
@@ -13597,7 +13485,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
           ) : shown.length === 0 ? (
             <p className="cr-empty">Nenhuma peça com essa busca ou filtros.</p>
           ) : (
-            <PieceGrid pieces={shown} photos={photos} onOpen={(p) => setViewingId(p.id)} onFavorite={toggleFavorite} />
+            <PieceGrid pieces={shown} photos={photos} onOpen={(p) => setViewingId(p.id)} onFavorite={toggleFavorite} onEdit={setEditing} onDelete={setConfirmDelete} />
           )}
           <button type="button" className="cr-btn primary cr-ward-wide" onClick={() => setEditing("new")}><Plus size={15} /> Adicionar peça</button>
         </>
@@ -13700,7 +13588,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
         <>
           <p className="cr-sub">{favorites.length === 1 ? "1 peça marcada" : `${favorites.length} peças marcadas`} com ♥</p>
           {favorites.length === 0 ? <p className="cr-empty">Toque no coração de uma peça para guardá-la aqui.</p>
-            : <PieceGrid pieces={favorites} photos={photos} onOpen={(p) => setViewingId(p.id)} onFavorite={toggleFavorite} />}
+            : <PieceGrid pieces={favorites} photos={photos} onOpen={(p) => setViewingId(p.id)} onFavorite={toggleFavorite} onEdit={setEditing} onDelete={setConfirmDelete} />}
         </>
       )}
 
@@ -13710,7 +13598,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
           onEdit={() => setEditing(viewing)} onDelete={() => setConfirmDelete(viewing)} onClose={() => setViewingId(null)} />
       )}
       {confirmDelete && (
-        <ConfirmModal title="Excluir peça" message={`Excluir "${pieceTitle(confirmDelete)}"? Ela sai também dos álbuns e dos looks.`}
+        <ConfirmModal title="Excluir peça" message={`Excluir esta peça${confirmDelete.store ? ` da ${confirmDelete.store}` : ""}? Ela sai também dos álbuns e dos looks.`}
           onConfirm={() => deletePiece(confirmDelete)} onCancel={() => setConfirmDelete(null)} />
       )}
       {openAlbum && (
@@ -14236,23 +14124,50 @@ export default function App({ onSignOut }) {
     const next = typeof v === "function" ? v(fitnessMediaRef.current) : v;
     fitnessMediaRef.current = next; setFitnessMediaState(next); return storageSet(KEYS.fitnessMedia, next);
   }, []);
-  const automaticCalendarRefresh = useRef(false);
+  // Atualiza as agendas ao abrir, ao voltar para o app e a cada 5 minutos com o app aberto
+  // (eventos criados por fora — integrações, agentes, outro aparelho — aparecem sem recarregar).
+  const gcalRef = useRef(gcal);
+  gcalRef.current = gcal;
+  const calendarRefreshState = useRef({ lastAt: 0, running: false, notified: false });
+  const hasRefreshableCalendar = gcal.calendars.some(canRefreshCalendar);
   useEffect(() => {
-    if (!loaded || automaticCalendarRefresh.current || !gcal.calendars.some(canRefreshCalendar)) return;
-    automaticCalendarRefresh.current = true;
+    if (!loaded || !hasRefreshableCalendar) return undefined;
+    const state = calendarRefreshState.current;
     const refresh = async () => {
+      if (state.running || !calendarRefreshDue(state.lastAt, Date.now())) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      state.running = true; state.lastAt = Date.now();
       try {
-        const next = await refreshAllCalendars(gcal);
-        const saved = await setGcal(next);
+        const before = gcalRef.current;
+        const next = await refreshAllCalendars(before);
+        // agenda adicionada/removida enquanto buscava: mantém o que a pessoa fez e só troca os eventos
+        const current = gcalRef.current;
+        const byId = new Map(next.calendars.map((c) => [c.id, c]));
+        const merged = current === before ? next : { ...current, calendars: current.calendars.map((c) => byId.get(c.id) || c), updatedAt: next.updatedAt };
+        const saved = await setGcal(merged);
         if (saved === false) throw new Error("As agendas foram atualizadas, mas não foi possível salvar a cópia. Confira a conexão.");
-        const failed = next.calendars.filter((c) => c.lastError).length;
-        if (failed) notify(`${failed} agenda(s) não atualizaram. Abra "Gerenciar agendas" para ver o motivo.`);
+        const failed = merged.calendars.filter((c) => c.lastError).length;
+        if (failed && !state.notified) { state.notified = true; notify(`${failed} agenda(s) não atualizaram. Abra "Gerenciar agendas" para ver o motivo.`); }
+        if (!failed) state.notified = false;
       } catch (error) {
-        notify(error instanceof Error ? error.message : "Não foi possível atualizar as agendas.");
+        if (!state.notified) { state.notified = true; notify(error instanceof Error ? error.message : "Não foi possível atualizar as agendas."); }
+      } finally {
+        state.running = false;
       }
     };
     void refresh();
-  }, [gcal, loaded, setGcal]);
+    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onVisible);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, CALENDAR_REFRESH_EVERY_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onVisible);
+      clearInterval(timer);
+    };
+  }, [loaded, hasRefreshableCalendar, setGcal]);
   // Google Agenda → Procedimentos estéticos: eventos "Self care" viram sessões agendadas nos cards.
   useEffect(() => {
     if (!loaded) return;

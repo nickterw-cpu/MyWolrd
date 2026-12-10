@@ -616,18 +616,16 @@ const opp = (id, planId, type, title, org, deadline, link, notes) => ({ id, plan
 const DEFAULT_OPPORTUNITIES = [
   opp("op-cetesb", "plano-concurso", "Concurso", "Cetesb – 107 vagas (84 de nível superior)", "Governo de SP", "2026-12-14", "https://blog.grancursosonline.com.br/concursos-sao-paulo-sp/", "Até R$ 12.023,52. Prova prevista para 21/02/2027."),
   opp("op-spaguas", "plano-concurso", "Concurso", "SP Águas – 190 vagas + cadastro reserva", "Governo de SP", "2026-12-17", "https://www.gazetasp.com.br/brasil/concursos-em-sao-paulo-reunem-milhares-de-vagas-e-salarios-de-ate-r-12-mil-com-inscricoes-abertas-em-dezembro-e-oportunidades-para-2027/", "Inicial de até R$ 12.070."),
-  opp("op-jandira", "plano-concurso", "Concurso", "Prefeitura de Jandira – 1.370 vagas", "Prefeitura de Jandira", "2027-01-04", "https://www.questapp.app.br/concursos/estado/sp", "Vários níveis de escolaridade."),
   opp("op-usp", "plano-concurso", "Concurso", "USP (Fuvest) – nível médio", "USP", "2027-01-07", "https://www.gazetasp.com.br/brasil/concursos-em-sao-paulo-reunem-milhares-de-vagas-e-salarios-de-ate-r-12-mil-com-inscricoes-abertas-em-dezembro-e-oportunidades-para-2027/", ""),
-  opp("op-gcm-campinas", "plano-concurso", "Concurso", "GCM Campinas – 100 vagas (nível médio)", "Prefeitura de Campinas", "2027-01-08", "https://www.questapp.app.br/concursos/estado/sp", "Prova em 21/03/2027."),
-  opp("op-osasco", "plano-concurso", "Concurso", "Prefeitura de Osasco – 107 vagas + cadastro reserva", "Prefeitura de Osasco", "2027-01-18", "https://www.questapp.app.br/concursos/estado/sp", "Prova em 07/03/2027."),
-  opp("op-campinas", "plano-concurso", "Concurso", "Prefeitura de Campinas – 485 vagas previstas (FCC)", "Prefeitura de Campinas", "", "https://blog.grancursosonline.com.br/concursos-2027/", "Previsto: 15 editais entre 2027 e 2029, 109 cargos."),
   opp("op-ses", "plano-concurso", "Concurso", "Secretaria da Saúde SP – 532 vagas (autorizado)", "Governo de SP", "", "https://www.estrategiaconcursos.com.br/blog/concursos-sp/", "Aguardando edital; vários níveis, inclusive superior."),
-  opp("op-paula-souza", "plano-concurso", "Concurso", "Centro Paula Souza (Etecs/Fatecs) – 2.374 vagas autorizadas", "Governo de SP", "", "https://blog.grancursosonline.com.br/concursos-sao-paulo-sp-previstos-2027/", "Previsto para 2027."),
   opp("op-vagas-eventos", "plano-shows", "Vaga", "Buscar: produtor(a) de eventos em São Paulo", "Indeed", "", "https://br.indeed.com/produtor-de-eventos-vagas-jobs?l=S%C3%A3o+Paulo%2C+SP", "Busca salva: abra para ver as vagas mais recentes (corporativo, shows, ativações)."),
   opp("op-vagas-eventos-2", "plano-shows", "Vaga", "Buscar: vagas de eventos em São Paulo", "Vagas.com", "", "https://www.vagas.com.br/vagas-de-eventos-em-sao-paulo", "Busca salva."),
   opp("op-vagas-moda", "plano-shows", "Vaga", "Buscar: produtor(a) de moda / desfiles em São Paulo", "Vagas.com", "", "https://www.vagas.com.br/vagas-de-produtor-de-moda-em-sao-paulo", "Busca salva. Dica: olhar também o site da SPFW e agências de produção de desfiles."),
   opp("op-vagas-crm", "plano-crm", "Vaga", "Buscar: analista de CRM em São Paulo", "Vagas.com", "", "https://www.vagas.com.br/vagas-de-analista-de-crm-em-sao-paulo", "Busca salva. Os requisitos que mais aparecem: Salesforce Marketing Cloud e SQL."),
 ];
+
+// Sugestões antigas retiradas: fora de São Paulo capital ou de docência/ensino.
+const REMOVED_OPPORTUNITY_IDS = new Set(["op-jandira", "op-gcm-campinas", "op-osasco", "op-campinas", "op-paula-souza"]);
 
 export function defaultCareerHub() {
   return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), driveLink: "", templatesVersion: TEMPLATES_VERSION };
@@ -679,7 +677,7 @@ export function normalizeCareerHub(raw) {
     });
   }
   return {
-    plans: arr(raw.plans), opportunities: arr(raw.opportunities), checklists,
+    plans: arr(raw.plans), opportunities: arr(raw.opportunities).filter((o) => !REMOVED_OPPORTUNITY_IDS.has(o?.id)), checklists,
     driveLink: typeof raw.driveLink === "string" ? raw.driveLink : "",
     templatesVersion: TEMPLATES_VERSION,
   };

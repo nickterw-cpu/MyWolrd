@@ -307,3 +307,20 @@ describe("dados para exportar em Excel", () => {
     expect(names).toContain("Evento com ingresso e…");
   });
 });
+
+describe("oportunidades: só São Paulo capital e sem docência", () => {
+  const FORA = ["op-jandira", "op-gcm-campinas", "op-osasco", "op-campinas", "op-paula-souza"];
+  it("as sugestões iniciais não têm outras cidades nem vagas de ensino", () => {
+    const ops = defaultCareerHub().opportunities;
+    for (const id of FORA) expect(ops.some((o) => o.id === id)).toBe(false);
+    for (const o of ops) {
+      expect(`${o.title} ${o.org}`).not.toMatch(/Jandira|Campinas|Osasco|Guarulhos|Barueri|Santo André|professor|docente|docência|ensino|Etec|Fatec/i);
+    }
+  });
+  it("tira essas sugestões de dados já salvos e mantém o resto (inclusive as que eu criei)", () => {
+    const mine = { id: "minha", title: "Vaga que eu achei", org: "Empresa X", status: "Inscrita" };
+    const saved = { plans: [], checklists: [], templatesVersion: 4, opportunities: [{ id: "op-jandira", title: "Prefeitura de Jandira" }, { id: "op-cetesb", title: "Cetesb" }, { id: "op-paula-souza", title: "Centro Paula Souza" }, mine] };
+    const ids = normalizeCareerHub(saved).opportunities.map((o) => o.id);
+    expect(ids).toEqual(["op-cetesb", "minha"]);
+  });
+});
