@@ -13,7 +13,7 @@ import { procedureHasFutureSession, procedureNextSession } from "./src/lib/proce
 import { garmentBox, zoomFrame } from "./src/lib/garmentPhoto.js";
 import {
   OPPORTUNITY_STATUSES, OPPORTUNITY_TYPES, PLAN_LEVELS, addChecklistItem, checklistProgress, daysUntil, normalizeCareerHub, removeChecklistItem,
-  resetChecklist, sortOpportunities, toggleChecklistItem, EVENT_FORMATS, checklistMatchesFormat, filterChecklistByFormat,
+  resetChecklist, sortOpportunities, toggleChecklistItem, EVENT_FORMATS, checklistMatchesFormat, filterChecklistByFormat, checklistsForExport,
 } from "./src/lib/careerHub.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -43,7 +43,7 @@ import {
   GraduationCap, Briefcase, Sparkle, Image as ImageIcon, BookHeart, SearchCheck, Compass,
   HardDrive, Mail, FileText, BookOpen, ShoppingBag, ShoppingCart, Heart, Bot, Palette, ListChecks,
   Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell,
-  Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter
+  Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter, FileSpreadsheet
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -6926,6 +6926,28 @@ function ChecklistFormatFilter({ value, onChange }) {
   );
 }
 
+// Exporta os checklists (já com o filtro de formato) numa planilha Excel formatada.
+function ExportChecklistsButton({ checklists, format, fileLabel }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const { checklistWorkbookBlob } = await import("./src/lib/checklistExcel.js");
+      const formatLabel = (EVENT_FORMATS.find(([id]) => id === format) || [])[1] || "Todos";
+      const blob = await checklistWorkbookBlob(checklistsForExport(checklists, format), { exportedAt: new Date(), formatLabel });
+      const slug = fileLabel.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+      const result = await shareOrDownloadFile(blob, `${slug}${format !== "todos" ? `-${format}` : ""}.xlsx`, fileLabel);
+      if (result !== "cancelled") notify("Planilha pronta.");
+    } catch (error) {
+      console.error(error);
+      notify("Não foi possível gerar a planilha. Tente de novo.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <button className="cr-btn" onClick={run} disabled={busy}><FileSpreadsheet size={14} /> {busy ? "Gerando…" : "Exportar Excel"}</button>;
+}
+
 function CareerChecklists({ hub, save }) {
   const [format, setFormatState] = useState(() => { try { return localStorage.getItem("central:career-format") || "todos"; } catch { return "todos"; } });
   const setFormat = (id) => { setFormatState(id); try { localStorage.setItem("central:career-format", id); } catch { /* sem armazenamento local */ } };
@@ -6945,6 +6967,7 @@ function CareerChecklists({ hub, save }) {
           <div className="cr-row" style={{ gap: 6 }}>
             <button className={`cr-btn ${editMode ? "primary" : ""}`} onClick={() => setEditMode(!editMode)}><Pencil size={13} /> {editMode ? "Concluir edição" : "Editar itens"}</button>
             <button className="cr-btn" disabled={!done} onClick={() => setConfirmReset(true)}><RotateCcw size={13} /> Desmarcar tudo</button>
+            <ExportChecklistsButton checklists={[openFull]} format={format} fileLabel={`Checklist ${openFull.name}`} />
           </div>
         </div>
         <h2 className="cr-serif" style={{ margin: "14px 0 2px" }}>{open.name}</h2>
@@ -7004,7 +7027,10 @@ function CareerChecklists({ hub, save }) {
   const specific = visible.filter((c) => c.group !== "geral");
   return (
     <div>
-      <ChecklistFormatFilter value={format} onChange={setFormat} />
+      <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 8 }}>
+        <ChecklistFormatFilter value={format} onChange={setFormat} />
+        <ExportChecklistsButton checklists={hub.checklists} format={format} fileLabel="Checklists de eventos" />
+      </div>
       {general.length > 0 && <><SectionTitle title="Geral" /><div className="cr-checklist-grid">{general.map(card)}</div></>}
       {specific.length > 0 && <><SectionTitle title="Específicos" /><div className="cr-checklist-grid">{specific.map(card)}</div></>}
     </div>

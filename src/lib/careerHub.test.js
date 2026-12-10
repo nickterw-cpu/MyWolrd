@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addChecklistItem, checklistProgress, daysUntil, defaultCareerHub, normalizeCareerHub, removeChecklistItem, resetChecklist,
-  sortOpportunities, toggleChecklistItem, TEMPLATES_VERSION, filterChecklistByFormat, checklistMatchesFormat,
+  sortOpportunities, toggleChecklistItem, TEMPLATES_VERSION, filterChecklistByFormat, checklistMatchesFormat, checklistsForExport,
 } from "./careerHub.js";
 
 describe("carreira: dados iniciais", () => {
@@ -271,5 +271,39 @@ describe("filtro por formato (presencial / online / híbrido)", () => {
     expect(ids("online")).toEqual(["geral", "almier", "omie-webcafe"]);
     expect(ids("presencial")).toEqual(["geral", "almier", "show", "feira", "ingresso"]);
     expect(ids("hibrido")).toEqual(["geral", "almier", "omie-webcafe", "show", "feira", "ingresso"]);
+  });
+});
+
+describe("dados para exportar em Excel", () => {
+  const hub = toggleChecklistItem(defaultCareerHub(), "geral", "geral-0-0");
+
+  it("uma planilha por checklist visível no filtro, com fase, item, status e formato", () => {
+    const data = checklistsForExport(hub.checklists, "online");
+    expect(data.map((d) => d.name)).toEqual(["Checklist geral de eventos", "Omie", "Omie – WebCafé"]);
+    const geral = data[0];
+    expect(geral.rows[0]).toMatchObject({ n: 1, phase: "1. Briefing e definição" });
+    const done = geral.rows.find((r) => r.text === "Reunião de briefing com a área solicitante / cliente");
+    expect(done.status).toBe("Feito");
+    expect(geral.rows.filter((r) => r.status === "Feito")).toHaveLength(1);
+    expect(geral.rows.every((r) => ["Todos", "Online"].includes(r.format))).toBe(true);
+    expect(geral.rows.some((r) => r.format === "Online")).toBe(true);
+    expect(geral.rows.map((r) => r.n)).toEqual(geral.rows.map((_, i) => i + 1));
+  });
+
+  it("sem filtro traz tudo, inclusive o que é só presencial", () => {
+    const data = checklistsForExport(hub.checklists, "todos");
+    expect(data).toHaveLength(6);
+    expect(data[0].rows.some((r) => r.format === "Presencial")).toBe(true);
+    expect(data[0].rows).toHaveLength(hub.checklists[0].sections.reduce((a, s) => a + s.items.length, 0));
+  });
+
+  it("nomes de aba válidos no Excel: únicos, até 31 caracteres e sem caracteres proibidos", () => {
+    const long = { id: "x", name: "Um nome de checklist bem comprido: [teste]/?*", sections: [{ id: "s", title: "S", items: [{ id: "i", text: "a", done: false }] }] };
+    const data = checklistsForExport([...hub.checklists, long, { ...long, id: "y" }], "todos");
+    const names = data.map((d) => d.sheetName);
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) { expect(n.length).toBeLessThanOrEqual(31); expect(n).not.toMatch(/[[\]:*?/\\]/); }
+    expect(names).not.toContain("Resumo");
+    expect(names).toContain("Evento com ingresso e…");
   });
 });

@@ -702,6 +702,27 @@ export function filterChecklistByFormat(checklist, format) {
   return { ...checklist, sections };
 }
 
+// Dados para a planilha: uma aba por checklist (respeitando o filtro de formato).
+const FORMAT_LABEL = { presencial: "Presencial", online: "Online" };
+export function checklistsForExport(checklists, format) {
+  const used = new Set(["resumo"]);
+  return checklists.filter((c) => checklistMatchesFormat(c, format)).map((c) => {
+    const view = filterChecklistByFormat(c, format);
+    let n = 0;
+    const rows = view.sections.flatMap((s) => s.items.map((i) => ({
+      n: ++n, phase: s.title, text: i.text, status: i.done ? "Feito" : "Pendente",
+      format: FORMAT_LABEL[FORMAT_INDEX[i.id] ?? FORMAT_INDEX[s.id]] || "Todos",
+    })));
+    const clean = (c.name || "Checklist").replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim() || "Checklist";
+    // aba do Excel tem no máximo 31 caracteres: corta numa palavra inteira e põe reticências
+    const base = clean.length <= 31 ? clean : `${clean.slice(0, 30).replace(/\s+\S*$/, "")}…`;
+    let sheetName = base, k = 2;
+    while (used.has(sheetName.toLowerCase())) { const suf = ` (${k++})`; sheetName = base.slice(0, 31 - suf.length) + suf; }
+    used.add(sheetName.toLowerCase());
+    return { id: c.id, name: c.name, description: c.description || "", sheetName, rows };
+  });
+}
+
 export function checklistProgress(checklist) {
   const items = checklist.sections.flatMap((s) => s.items);
   return { done: items.filter((i) => i.done).length, total: items.length };
