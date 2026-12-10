@@ -1,4 +1,4 @@
-// Planilha Excel dos checklists de eventos: aba Resumo + uma aba por checklist, nas cores do app,
+// Planilha Excel dos checklists de eventos: aba Resumo + uma aba por checklist, em roxo e lilás,
 // com status em lista, cores por status, prazo vencido em destaque, filtros e progresso por fórmula.
 // Carregado só quando a pessoa toca em "Exportar Excel" (import dinâmico), para não pesar o app.
 import ExcelJS from "exceljs";
@@ -7,7 +7,7 @@ export const STATUS_OPTIONS = ["Pendente", "Em andamento", "Feito", "Não se apl
 
 const C = {
   ink: "FF211D1A", soft: "FF8C8177", bg: "FFF0ECE1", card: "FFFBF8F2", line: "FFE2D8C9",
-  wine: "FF591208", white: "FFFFFFFF", doneFill: "FFE6EFDF", doneInk: "FF4E6B3F", doingFill: "FFFBEFD2", late: "FFB3261E",
+  purple: "FF5B3E8E", lilac: "FFC9B8E6", lilacSoft: "FFF1ECF8", white: "FFFFFFFF", doneFill: "FFE6EFDF", doneInk: "FF4E6B3F", doingFill: "FFFBEFD2", late: "FFB3261E",
 };
 const FIRST = 6; // primeira linha de itens
 const fill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
@@ -25,7 +25,7 @@ function counts(rows) {
 
 function addChecklistSheet(wb, d) {
   const ws = wb.addWorksheet(d.sheetName, {
-    properties: { tabColor: { argb: C.wine } },
+    properties: { tabColor: { argb: C.purple } },
     views: [{ state: "frozen", ySplit: 5, showGridLines: false }],
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "5:5",
       margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
@@ -42,11 +42,11 @@ function addChecklistSheet(wb, d) {
   ws.mergeCells("A2:H2");
   ws.getCell("A2").value = d.description || " ";
   ws.getCell("A2").font = { italic: true, size: 10, color: { argb: C.soft } };
-  for (const r of [1, 2]) for (let c = 1; c <= 8; c++) ws.getRow(r).getCell(c).fill = fill(C.bg);
+  for (const r of [1, 2]) for (let c = 1; c <= 8; c++) ws.getRow(r).getCell(c).fill = fill(C.lilacSoft);
 
   // Linha para preencher: evento, data e progresso
   const label = (addr, text) => { const cell = ws.getCell(addr); cell.value = text; cell.font = { bold: true, size: 10, color: { argb: C.soft } }; cell.alignment = { horizontal: "right", vertical: "middle" }; };
-  const input = (addr) => { const cell = ws.getCell(addr); cell.fill = fill(C.card); cell.border = { bottom: thin(C.soft) }; cell.font = { size: 11, color: { argb: C.ink } }; };
+  const input = (addr) => { const cell = ws.getCell(addr); cell.fill = fill(C.lilacSoft); cell.border = { bottom: thin(C.soft) }; cell.font = { size: 11, color: { argb: C.ink } }; };
   label("A3", "Evento"); ws.mergeCells("B3:C3"); input("B3");
   label("D3", "Data"); input("E3"); ws.getCell("E3").numFmt = "dd/mm/yyyy";
   ws.getCell("E3").dataValidation = { type: "date", operator: "greaterThan", allowBlank: true, formulae: [new Date(2000, 0, 1)], showErrorMessage: true, error: "Digite uma data (dd/mm/aaaa)." };
@@ -55,7 +55,7 @@ function addChecklistSheet(wb, d) {
   const validF = `(COUNTA(C${FIRST}:C${last})-COUNTIF(D${FIRST}:D${last},"Não se aplica"))`;
   ws.getCell("G3").value = { formula: `IFERROR(${doneF}/${validF},0)`, result: total ? done / total : 0 };
   ws.getCell("G3").numFmt = "0%";
-  ws.getCell("G3").font = { bold: true, size: 14, color: { argb: C.wine } };
+  ws.getCell("G3").font = { bold: true, size: 14, color: { argb: C.purple } };
   ws.getCell("H3").value = { formula: `${doneF}&" de "&${validF}&" feitos"`, result: `${done} de ${total} feitos` };
   ws.getCell("H3").font = { size: 10, color: { argb: C.soft } };
   ws.getRow(3).height = 24;
@@ -65,10 +65,10 @@ function addChecklistSheet(wb, d) {
   head.values = COLS.map((c) => c.header);
   head.height = 22;
   head.eachCell((cell) => {
-    cell.fill = fill(C.wine);
+    cell.fill = fill(C.purple);
     cell.font = { bold: true, color: { argb: C.white }, size: 11 };
     cell.alignment = { vertical: "middle", horizontal: "center" };
-    cell.border = { bottom: thin(C.wine) };
+    cell.border = { bottom: thin(C.purple) };
   });
 
   // Itens: fases alternam o fundo para agrupar visualmente
@@ -79,7 +79,7 @@ function addChecklistSheet(wb, d) {
     if (newPhase) { phaseIdx++; prevPhase = r.phase; }
     const row = ws.getRow(rowNum);
     row.values = [r.n, r.phase, r.text, r.status, r.format, "", null, ""];
-    const bg = phaseIdx % 2 === 0 ? C.white : C.card;
+    const bg = phaseIdx % 2 === 0 ? C.white : C.lilacSoft;
     for (let c = 1; c <= 8; c++) {
       const cell = row.getCell(c);
       cell.fill = fill(bg);
@@ -88,7 +88,7 @@ function addChecklistSheet(wb, d) {
       cell.font = { size: 10.5, color: { argb: C.ink } };
     }
     row.getCell(1).font = { size: 9, color: { argb: C.soft } };
-    row.getCell(2).font = newPhase ? { bold: true, size: 10, color: { argb: C.wine } } : { size: 9, color: { argb: C.soft } };
+    row.getCell(2).font = newPhase ? { bold: true, size: 10, color: { argb: C.purple } } : { size: 9, color: { argb: C.soft } };
     row.getCell(4).dataValidation = { type: "list", allowBlank: false, formulae: [`"${STATUS_OPTIONS.join(",")}"`], showErrorMessage: true, error: "Escolha um status da lista." };
     row.getCell(7).numFmt = "dd/mm/yyyy";
     row.getCell(7).dataValidation = { type: "date", operator: "greaterThan", allowBlank: true, formulae: [new Date(2000, 0, 1)], showErrorMessage: true, error: "Digite uma data (dd/mm/aaaa)." };
@@ -102,9 +102,9 @@ function addChecklistSheet(wb, d) {
     { type: "expression", priority: 3, formulae: [`$D${FIRST}="Não se aplica"`], style: { font: { color: { argb: C.soft }, strike: true } } },
   ] });
   ws.addConditionalFormatting({ ref: `G${FIRST}:G${last}`, rules: [
-    { type: "expression", priority: 4, formulae: [`AND($G${FIRST}<>"",$G${FIRST}<TODAY(),$D${FIRST}<>"Feito",$D${FIRST}<>"Não se aplica")`], style: { font: { bold: true, color: { argb: C.late } }, fill: fill("FFFBE3E1") } },
+    { type: "expression", priority: 4, formulae: [`AND($G${FIRST}<>"",$G${FIRST}<TODAY(),$D${FIRST}<>"Feito",$D${FIRST}<>"Não se aplica")`], style: { font: { bold: true, color: { argb: C.late } } } },
   ] });
-  ws.addConditionalFormatting({ ref: "G3", rules: [{ type: "dataBar", priority: 5, minLength: 0, maxLength: 100, cfvo: [{ type: "num", value: 0 }, { type: "num", value: 1 }], color: { argb: "FFC9A79F" } }] });
+  ws.addConditionalFormatting({ ref: "G3", rules: [{ type: "dataBar", priority: 5, minLength: 0, maxLength: 100, cfvo: [{ type: "num", value: 0 }, { type: "num", value: 1 }], color: { argb: C.lilac } }] });
 
   ws.autoFilter = `A5:H${last}`;
   return { last };
@@ -129,12 +129,12 @@ export async function buildChecklistWorkbook(data, { exportedAt = new Date(), fo
   const dd = String(exportedAt.getDate()).padStart(2, "0"), mm = String(exportedAt.getMonth() + 1).padStart(2, "0");
   resumo.getCell("A2").value = `Exportado do MyWorld em ${dd}/${mm}/${exportedAt.getFullYear()} · Formato: ${formatLabel}`;
   resumo.getCell("A2").font = { italic: true, size: 10, color: { argb: C.soft } };
-  for (const r of [1, 2]) for (let c = 1; c <= 6; c++) resumo.getRow(r).getCell(c).fill = fill(C.bg);
+  for (const r of [1, 2]) for (let c = 1; c <= 6; c++) resumo.getRow(r).getCell(c).fill = fill(C.lilacSoft);
 
   const head = resumo.getRow(4);
   head.values = ["Checklist", "Itens", "Feitos", "Em andamento", "Pendentes", "Progresso"];
   head.height = 22;
-  head.eachCell((cell) => { cell.fill = fill(C.wine); cell.font = { bold: true, color: { argb: C.white } }; cell.alignment = { vertical: "middle", horizontal: "center" }; });
+  head.eachCell((cell) => { cell.fill = fill(C.purple); cell.font = { bold: true, color: { argb: C.white } }; cell.alignment = { vertical: "middle", horizontal: "center" }; });
 
   data.forEach((d, i) => {
     const r = resumo.getRow(5 + i);
@@ -142,7 +142,7 @@ export async function buildChecklistWorkbook(data, { exportedAt = new Date(), fo
     const { total, done, pending } = counts(d.rows);
     const ref = (col) => `${s}!${col}${FIRST}:${col}${last}`;
     r.getCell(1).value = { text: d.name, hyperlink: `#${s}!A1`, tooltip: "Abrir a aba" };
-    r.getCell(1).font = { color: { argb: C.wine }, underline: true, bold: true };
+    r.getCell(1).font = { color: { argb: C.purple }, underline: true, bold: true };
     r.getCell(2).value = { formula: `COUNTA(${ref("C")})`, result: total };
     r.getCell(3).value = { formula: `COUNTIF(${ref("D")},"Feito")`, result: done };
     r.getCell(4).value = { formula: `COUNTIF(${ref("D")},"Em andamento")`, result: 0 };
@@ -152,13 +152,13 @@ export async function buildChecklistWorkbook(data, { exportedAt = new Date(), fo
     r.height = 20;
     for (let c = 1; c <= 6; c++) {
       const cell = r.getCell(c);
-      cell.fill = fill(i % 2 ? C.card : C.white);
+      cell.fill = fill(i % 2 ? C.lilacSoft : C.white);
       cell.border = { bottom: thin() };
       cell.alignment = { vertical: "middle", horizontal: c === 1 ? "left" : "center" };
     }
   });
   const lastRow = 4 + data.length;
-  if (data.length) resumo.addConditionalFormatting({ ref: `F5:F${lastRow}`, rules: [{ type: "dataBar", priority: 1, minLength: 0, maxLength: 100, cfvo: [{ type: "num", value: 0 }, { type: "num", value: 1 }], color: { argb: "FFC9A79F" } }] });
+  if (data.length) resumo.addConditionalFormatting({ ref: `F5:F${lastRow}`, rules: [{ type: "dataBar", priority: 1, minLength: 0, maxLength: 100, cfvo: [{ type: "num", value: 0 }, { type: "num", value: 1 }], color: { argb: C.lilac } }] });
 
   const tips = [
     "Como usar",

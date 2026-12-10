@@ -75,4 +75,13 @@ describe("planilha de checklists (Excel)", () => {
     expect(feitos.formula).toContain(`'${data[0].sheetName}'!D6:D`);
     expect(feitos.result).toBe(1);
   });
+
+  it("cores em roxo / lilás, sem rosa nem vinho", async () => {
+    const { wb } = await roundTrip();
+    const ws = wb.getWorksheet(data[0].sheetName);
+    expect(ws.getCell("A5").fill.fgColor.argb).toBe("FF5B3E8E");
+    expect(wb.getWorksheet("Resumo").getCell("A4").fill.fgColor.argb).toBe("FF5B3E8E");
+    const all = JSON.stringify([ws.model, wb.getWorksheet("Resumo").model, ws.conditionalFormattings]);
+    for (const pink of ["591208", "C9A79F", "FBE3E1"]) expect(all).not.toContain(pink);
+  });
 });
