@@ -2,11 +2,34 @@ import React, { useEffect, useState } from "react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 
 export default function PwaPrompts() {
+  // Versão nova que já estava esperando de uma abertura anterior: o aviso só aparece
+  // sozinho na primeira vez, então conferimos a cada abertura para não ficar preso na versão antiga.
+  const [waitingFromBefore, setWaitingFromBefore] = useState(false);
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      const check = () => {
+        if (registration.waiting && navigator.serviceWorker.controller) setWaitingFromBefore(true);
+      };
+      check();
+      const lookForUpdate = () => {
+        if (navigator.onLine === false) return;
+        registration.update().then(check).catch(() => {});
+      };
+      // Procura versão nova ao voltar para o app e a cada hora com o app aberto.
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lookForUpdate(); });
+      setInterval(lookForUpdate, 60 * 60 * 1000);
+    },
     onRegisterError(error) {
       console.error("Não foi possível registrar o service worker da Central.", error);
     },
   });
+  const showRefresh = needRefresh || waitingFromBefore;
+  const refresh = () => {
+    // Recarrega quando a versão nova assumir (necessário quando o aviso veio da conferência acima).
+    navigator.serviceWorker?.addEventListener("controllerchange", () => window.location.reload(), { once: true });
+    updateServiceWorker(true);
+  };
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installHint, setInstallHint] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
@@ -39,10 +62,10 @@ export default function PwaPrompts() {
 
   return (
     <div className="pwa-prompts" aria-live="polite">
-      {needRefresh && (
+      {showRefresh && (
         <div className="pwa-prompt">
           <span>Nova versão disponível, atualizar</span>
-          <button type="button" onClick={() => updateServiceWorker(true)}>Atualizar</button>
+          <button type="button" onClick={refresh}>Atualizar</button>
         </div>
       )}
       {showInstall && (
