@@ -12,81 +12,171 @@ export const OPPORTUNITY_STATUSES = ["De olho", "Inscrita", "Prova / entrevista 
 const sec = (title, items) => ({ title, items });
 
 // Checklist geral: o que se repete em qualquer evento, em qualquer lugar (montado a partir de todos os checklists recebidos).
+// Itens marcados com n(...) e seções nsec(...) entraram na versão 2 (ampliação). Os demais são os originais:
+// nunca mudar texto, ordem entre eles nem remover, porque os ids dependem disso e há marcações salvas.
+const n = (text) => ({ isNew: true, text });
+const nsec = (title, items) => ({ isNew: true, title, items: items.map((t) => (typeof t === "string" ? n(t) : t)) });
+
 const GERAL = [
   sec("1. Briefing e definição", [
     "Reunião de briefing com a área solicitante / cliente",
     "Definir objetivo, público-alvo e formato (presencial, híbrido ou online)",
+    n("Definir metas e indicadores de sucesso (público, leads, vendas, satisfação, mídia gerada)"),
     "Definir nome, tema e conceito do evento",
     "Definir data, horário e lotação estimada",
+    n("Checar conflitos de data (feriados, eventos concorrentes, outros eventos da empresa)"),
     "Definir atrações, palestrantes ou conteúdo",
+    n("Mapear quem aprova o quê (área solicitante, liderança, jurídico, marca)"),
+    n("Definir os responsáveis por cada frente (produção, comunicação, financeiro, convidados)"),
     "Reunião de kickoff com o time (levar números e referências do último evento)",
+    n("Montar o cronograma macro do projeto (marcos e prazos até o evento)"),
+    n("Criar a pasta do evento no Drive e o grupo de comunicação do time"),
     "Travar a agenda do time e montar o cronograma colaboradores x dias de evento",
+    n("Levantar riscos do projeto e o plano B para cada um"),
   ]),
   sec("2. Orçamento e compras", [
     "Montar planilha de orçamento (custos fixos, variáveis e reserva de 10% a 15%)",
+    n("Confirmar verba aprovada e centro de custo"),
     "Pedir orçamentos e guardar todos no Drive (histórico: geral e por fornecedor)",
+    n("Comparar pelo menos 3 orçamentos por item relevante"),
+    n("Aprovar o orçamento final com a liderança / cliente"),
     "Abrir pedidos de compra / pagamento (internet, brindes, seguro, taxas, serviços, staff)",
+    n("Controlar prazos de pagamento, sinais e notas fiscais"),
+    n("Conferir regras de cancelamento e multas antes de assinar"),
     "Definir fontes de receita, se houver (ingressos, lotes, patrocínio)",
     "Atualizar a planilha de orçado x realizado ao longo do projeto",
   ]),
   sec("3. Local e documentação", [
     "Escolher o local e fazer visita técnica (capacidade, acessibilidade, energia, internet, estacionamento, docas)",
+    n("Fazer pré-reserva da data e ter um local plano B"),
     "Receber a planta e o mapeamento das tomadas / pontos de energia",
     "Fechar contrato do local",
     "Ler e validar o manual do local ou do expositor (regras, horários de montagem, limites)",
     "Alvarás e licenças: AVCB/CLCB (Bombeiros), alvará da prefeitura, ECAD (se tiver música) e seguro do evento",
+    n("Plano de segurança: saídas de emergência, rota de evacuação, brigada e posto médico/ambulância conforme o público"),
+    n("Acessibilidade: rampas, banheiro PCD, lugares reservados e intérprete de Libras se necessário"),
+    n("Acesso e logística: estacionamento/valet, transporte, carga e descarga"),
+    n("Hospedagem para equipe e convidados de fora (se aplicável)"),
+    n("LGPD: autorização de uso de imagem e de dados dos participantes"),
   ]),
   sec("4. Fornecedores", [
     "Cotar, negociar e contratar fornecedores (A&B, som, luz, LED, cenografia/stand, mobiliário, limpeza, segurança, brigada, internet, staff)",
+    n("Contratar fotógrafo e videomaker"),
+    n("Contratos assinados com escopo, prazos, entregas e multas"),
     "Validar o cadastro dos fornecedores",
+    n("Pedir ART / laudo das estruturas (palco, box truss, stand, arquibancada)"),
+    n("Energia de backup (gerador ou nobreak) para o que não pode cair"),
+    n("Alimentação e água da equipe e do staff nos dias de montagem e evento"),
     "Reunião de alinhamento com os fornecedores",
     "Combinar com cada fornecedor data e horário de entrega e montagem",
+    n("Lista de contatos de emergência de todos os fornecedores"),
   ]),
   sec("5. Atrações e roteiro", [
     "Fechar contratos de atrações / palestrantes",
+    n("Briefing para atrações / palestrantes (público, tempo, formato, o que pode e o que não pode)"),
     "Receber riders técnico e de camarim (se houver atração)",
+    n("Receber as apresentações dos palestrantes com antecedência e testar"),
     "Organizar viagem, hospedagem e transfer das atrações",
+    n("Contratar mestre de cerimônias / apresentador e enviar o script"),
     "Fazer o roteiro minuto a minuto (run of show) com responsáveis",
+    n("Ensaio geral com atrações, apresentador e técnica"),
+    n("Cachês, notas fiscais e pagamentos das atrações"),
   ]),
   sec("6. Comunicação e materiais", [
+    n("Definir mensagem principal, tom de voz e hashtag do evento"),
     "Criar identidade visual e artes (peças, stand, telas)",
+    n("Aprovar as artes com a área solicitante / marca"),
     "Plano de divulgação (redes, e-mail/CRM, imprensa, mídia paga, influenciadores)",
+    n("Calendário de posts: antes, durante e depois do evento"),
+    n("Save the date"),
     "Landing page / plataforma de inscrição ou ingressos",
+    n("Página de informações / FAQ: endereço, horários, estacionamento, dress code, acessibilidade"),
+    n("E-mails automáticos: confirmação, lembretes (7 dias e 1 dia antes) e instruções de chegada"),
     "Brindes: orçamento, definição, recebimento e local para guardar",
     "Materiais impressos: folders, flyers, crachás e sinalização",
+    n("Sinalização do local: direcional, banners, backdrop, totens e saídas"),
+    n("Conteúdo das telas: vinheta de abertura, intervalos, patrocinadores e encerramento"),
+    n("Revisar textos, ortografia e logos de todos os materiais antes de imprimir"),
+  ]),
+  nsec("6.1 Convidados e inscrições", [
+    "Montar a lista de convidados e VIPs (com segmentação)",
+    "Enviar convites e controlar confirmações (RSVP) e lista de espera",
+    "Levantar restrições alimentares e necessidades de acessibilidade",
+    "Definir o kit do participante (crachá, credencial, brinde, programação)",
+    "Plano de recepção dos VIPs (quem recebe, onde ficam, lugares reservados)",
+  ]),
+  nsec("6.2 Imprensa e influenciadores", [
+    "Press release e lista de imprensa",
+    "Convidar imprensa e influenciadores",
+    "Definir porta-voz e alinhar as mensagens",
+    "Espaço e credenciamento para imprensa",
+    "Clipping e relatório de mídia depois do evento",
+  ]),
+  nsec("6.3 Comunicação interna", [
+    "Comunicar o evento internamente (comunicado para a empresa e áreas envolvidas)",
+    "Manual / briefing do staff: horários, postos, dress code, regras e respostas para dúvidas comuns",
+    "Escala do staff com horários de pausa e alimentação",
+    "One page de contatos: equipe, fornecedores, local e emergência",
+    "Definir canais no dia (grupo de WhatsApp, rádios e quem fala com quem)",
+    "Enviar o status do projeto para os envolvidos com frequência combinada",
   ]),
   sec("7. Semana do evento", [
     "Confirmações finais (fornecedores, horários, lista de convidados e VIPs)",
+    n("Confirmar horário de chegada de atrações e palestrantes"),
     "Reunião de alinhamento com equipe e líderes de fornecedores (cronograma, planta e emergência)",
     "Definir credenciais por tipo de acesso (staff, produção, imprensa, VIP)",
+    n("Testar a plataforma de credenciamento / ingressos"),
+    n("Conferir a chegada e o armazenamento de brindes e materiais"),
     "Separar equipamentos emprestados (tablets, carregadores, rádios)",
+    n("Imprimir roteiro, planta, lista de convidados e one page de contatos"),
+    n("Ver a previsão do tempo e o plano B para áreas abertas"),
+    n("Enviar o lembrete final aos participantes"),
     "Kit de produção: prancheta, rádios e baterias, fita crepe, silver tape, tesoura, abraçadeiras, extensões, carregadores, borrifador e primeiros socorros",
   ]),
   sec("8. Montagem", [
     "Acompanhar a montagem e a entrada de equipamentos",
+    n("Conferir stand / cenografia com o projeto aprovado"),
     "Testar som, luz, telas/projeção, internet e sinalização",
+    n("Testar internet e Wi-Fi com o número de pessoas esperado"),
     "Passagem de som / ensaio",
+    n("Checar extintores, saídas de emergência e sinalização de segurança"),
+    n("Checar a acessibilidade montada"),
     "Conferir limpeza e decoração",
     "Treinar o staff e posicionar cada pessoa no seu posto",
+    n("Fotografar a montagem finalizada (registro)"),
   ]),
   sec("9. Dia do evento", [
     "Chegar antes do primeiro fornecedor",
+    n("Briefing rápido com a equipe antes de abrir as portas"),
     "Vistoria de bombeiros / segurança antes de abrir",
     "Credenciamento funcionando (QR code, crachás, filas)",
+    n("Controle de público e lotação"),
     "Controlar o cronograma e avisar palestrantes/equipe do tempo",
     "Receber e acompanhar atrações e VIPs",
+    n("Ponto de atendimento ao participante (dúvidas, achados e perdidos)"),
     "Monitorar A&B, limpeza, banheiros e segurança",
     "Fotos, vídeos e cobertura nas redes",
+    n("Stories e posts em tempo real (seguir o calendário de posts)"),
+    n("Captar leads e contatos"),
     "Caixa e vendas (se houver)",
     "Plano de contingência para imprevistos (atrasos, falhas, clima)",
+    n("Anotar ocorrências e pontos de melhoria durante o evento"),
   ]),
   sec("10. Desmontagem e pós-evento", [
     "Supervisionar a desmontagem e entregar o local (vistoria e termo de entrega)",
     "Devolver equipamentos emprestados (TI, Facilities, locadoras)",
     "Fechamento financeiro: notas, pagamentos e orçado x realizado",
+    n("Agradecimento a participantes, palestrantes, patrocinadores, fornecedores e equipe"),
+    n("Enviar fotos, vídeos e materiais aos participantes"),
+    n("Post de encerramento nas redes"),
+    n("Enviar os leads para o comercial / CRM"),
     "Pesquisa de satisfação em até 48 horas",
     "Relatório pós-evento (público, leads, resultados, fotos)",
+    n("Comparar resultados com as metas definidas no briefing"),
     "Reunião de feedback com a equipe (acertos e melhorias)",
+    n("Avaliar os fornecedores para os próximos eventos"),
+    n("Arquivar tudo no Drive (contratos, notas, fotos, relatório)"),
+    n("Atualizar este checklist com as lições aprendidas"),
   ]),
 ];
 
@@ -264,10 +354,25 @@ const TEMPLATES = [
   { id: "ingresso", name: "Evento com ingresso e patrocínio", group: "especifico", description: "Vendas, patrocinadores, marketing e comunicação ao vivo.", sections: INGRESSO },
 ];
 
+// Ids estáveis: originais por posição entre os originais; novos (v2) por ordem de declaração.
+function buildSections(tid, sections) {
+  let si = 0, ns = 0, ni = 0;
+  return sections.map((sct) => {
+    const id = sct.isNew ? `${tid}-v2s-${ns++}` : `${tid}-s${si}`;
+    const sIdx = sct.isNew ? null : si++;
+    let ii = 0;
+    const items = sct.items.map((it) => {
+      if (typeof it === "string") return { id: `${tid}-${sIdx}-${ii++}`, text: it, done: false };
+      return { id: `${tid}-v2-${ni++}`, text: it.text, done: false };
+    });
+    return { id, title: sct.title, items };
+  });
+}
+
 export function defaultChecklists() {
   return TEMPLATES.map((t) => ({
     id: t.id, name: t.name, group: t.group, description: t.description,
-    sections: t.sections.map((s, si) => ({ id: `${t.id}-s${si}`, title: s.title, items: s.items.map((text, ii) => ({ id: `${t.id}-${si}-${ii}`, text, done: false })) })),
+    sections: buildSections(t.id, t.sections),
   }));
 }
 
@@ -298,17 +403,46 @@ const DEFAULT_OPPORTUNITIES = [
 ];
 
 export function defaultCareerHub() {
-  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), driveLink: "" };
+  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), driveLink: "", templatesVersion: TEMPLATES_VERSION };
 }
 
 const OLD_OMIE_NAMES = ["Almier – feira como expositora", "Omier – feira como expositora"];
 const arr = (v) => (Array.isArray(v) ? v : []);
+// Encaixa seções e itens novos (v2) do modelo num checklist salvo antes da ampliação,
+// cada um logo depois do vizinho anterior que já existe. Nada salvo é alterado ou removido.
+function mergeNewTemplateItems(saved, template) {
+  const isNewId = (id) => /-v2s?-/.test(id);
+  const sections = saved.sections.map((sct) => ({ ...sct, items: [...sct.items] }));
+  template.sections.forEach((tSec, tsi) => {
+    let target = sections.find((x) => x.id === tSec.id);
+    if (!target) {
+      if (!isNewId(tSec.id)) return;
+      const prev = template.sections.slice(0, tsi).reverse().map((x) => sections.findIndex((y) => y.id === x.id)).find((i) => i >= 0);
+      target = { ...tSec, items: [] };
+      sections.splice(prev === undefined ? 0 : prev + 1, 0, target);
+    }
+    tSec.items.forEach((tItem, tii) => {
+      if (!isNewId(tItem.id) || target.items.some((x) => x.id === tItem.id)) return;
+      const prev = tSec.items.slice(0, tii).reverse().map((x) => target.items.findIndex((y) => y.id === x.id)).find((i) => i >= 0);
+      target.items.splice(prev === undefined ? 0 : prev + 1, 0, { ...tItem });
+    });
+  });
+  return { ...saved, sections };
+}
+
+export const TEMPLATES_VERSION = 2;
+
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();
+  let checklists = arr(raw.checklists).map((c) => ({ ...c, name: OLD_OMIE_NAMES.includes(c.name) ? "Omie" : c.name, sections: arr(c.sections).map((s) => ({ ...s, items: arr(s.items) })) }));
+  if (!(raw.templatesVersion >= TEMPLATES_VERSION)) {
+    const templates = defaultChecklists();
+    checklists = checklists.map((c) => { const t = templates.find((x) => x.id === c.id); return t ? mergeNewTemplateItems(c, t) : c; });
+  }
   return {
-    plans: arr(raw.plans), opportunities: arr(raw.opportunities),
-    checklists: arr(raw.checklists).map((c) => ({ ...c, name: OLD_OMIE_NAMES.includes(c.name) ? "Omie" : c.name, sections: arr(c.sections).map((s) => ({ ...s, items: arr(s.items) })) })),
+    plans: arr(raw.plans), opportunities: arr(raw.opportunities), checklists,
     driveLink: typeof raw.driveLink === "string" ? raw.driveLink : "",
+    templatesVersion: TEMPLATES_VERSION,
   };
 }
 

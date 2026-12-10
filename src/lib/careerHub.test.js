@@ -18,7 +18,7 @@ describe("carreira: dados iniciais", () => {
   });
   it("mantém o que já foi salvo", () => {
     const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], driveLink: "https://drive" };
-    expect(normalizeCareerHub(saved)).toEqual(saved);
+    expect(normalizeCareerHub(saved)).toEqual({ ...saved, templatesVersion: 2 });
   });
 });
 
@@ -68,5 +68,68 @@ describe("nome Omie", () => {
     const c = normalizeCareerHub(saved).checklists.find((x) => x.id === "almier");
     expect(c.name).toBe("Omie");
     expect(c.sections[0].items[0].done).toBe(true);
+  });
+});
+
+import GERAL_V1 from "./fixtures/geral-v1.json";
+
+describe("checklist geral ampliado (só adiciona)", () => {
+  const geral = (hub) => hub.checklists.find((c) => c.id === "geral");
+  const allItems = (c) => c.sections.flatMap((s) => s.items);
+
+  it("mantém os 55 itens originais com o mesmo id, texto e ordem relativa", () => {
+    const items = allItems(geral(defaultCareerHub()));
+    const v1 = GERAL_V1.flatMap((s) => s.items);
+    expect(v1).toHaveLength(55);
+    const kept = items.filter((i) => v1.some(([id]) => id === i.id)).map((i) => [i.id, i.text]);
+    expect(kept).toEqual(v1);
+  });
+
+  it("mantém as 10 seções originais com o mesmo id e título", () => {
+    const secs = geral(defaultCareerHub()).sections.map((s) => [s.id, s.title]);
+    for (const s of GERAL_V1) expect(secs).toContainEqual([s.id, s.title]);
+  });
+
+  it("passa de 100 itens e tem seções de comunicação interna, imprensa e convidados", () => {
+    const g = geral(defaultCareerHub());
+    expect(allItems(g).length).toBeGreaterThan(100);
+    const titles = g.sections.map((s) => s.title).join(" | ");
+    expect(titles).toMatch(/Comunicação interna/);
+    expect(titles).toMatch(/Imprensa/);
+    expect(titles).toMatch(/Convidados/);
+  });
+
+  it("ids são únicos", () => {
+    const ids = allItems(geral(defaultCareerHub())).map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("dados salvos na versão antiga ganham os itens novos sem perder marcações, itens próprios nem remoções", () => {
+    const old = defaultCareerHub();
+    delete old.templatesVersion;
+    const v1Sections = GERAL_V1.map((s) => ({ id: s.id, title: s.title, items: s.items.map(([id, text]) => ({ id, text, done: id === "geral-0-0" })) }));
+    v1Sections[1].items.push({ id: "meu-item", text: "Item que eu criei", done: true });
+    v1Sections[2].items = v1Sections[2].items.filter((i) => i.id !== "geral-2-1");
+    old.checklists = old.checklists.map((c) => (c.id === "geral" ? { ...c, sections: v1Sections } : c));
+
+    const g = geral(normalizeCareerHub(old));
+    const items = allItems(g);
+    const fresh = allItems(geral(defaultCareerHub()));
+    expect(items.find((i) => i.id === "geral-0-0").done).toBe(true);
+    expect(items.find((i) => i.id === "meu-item")).toMatchObject({ text: "Item que eu criei", done: true });
+    expect(items.find((i) => i.id === "geral-2-1")).toBeUndefined();
+    expect(items).toHaveLength(fresh.length); // +1 próprio −1 removido
+    expect(g.sections.map((s) => s.id)).toEqual(geral(defaultCareerHub()).sections.map((s) => s.id));
+    // ordem do checklist novo respeitada nas seções originais
+    const s0 = g.sections[0].items.map((i) => i.id);
+    expect(s0).toEqual(geral(defaultCareerHub()).sections[0].items.map((i) => i.id));
+  });
+
+  it("depois de migrado, um item novo que eu apaguei não volta", () => {
+    const hub = defaultCareerHub();
+    const newId = allItems(geral(hub)).find((i) => !GERAL_V1.some((s) => s.items.some(([id]) => id === i.id))).id;
+    const removed = removeChecklistItem(hub, "geral", newId);
+    const again = normalizeCareerHub(JSON.parse(JSON.stringify(removed)));
+    expect(allItems(geral(again)).find((i) => i.id === newId)).toBeUndefined();
   });
 });
