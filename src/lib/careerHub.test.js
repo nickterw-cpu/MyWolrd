@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   addChecklistItem, checklistProgress, daysUntil, defaultCareerHub, normalizeCareerHub, removeChecklistItem, resetChecklist,
-  sortOpportunities, toggleChecklistItem,
+  sortOpportunities, toggleChecklistItem, TEMPLATES_VERSION,
 } from "./careerHub.js";
 
 describe("carreira: dados iniciais", () => {
   it("começa com os 4 planos, oportunidades e o checklist geral + específicos", () => {
     const hub = normalizeCareerHub(null);
     expect(hub.plans.map((p) => p.level)).toEqual(["principal", "segundo", "b", "b"]);
-    expect(hub.checklists.map((c) => c.id)).toEqual(["geral", "almier", "show", "feira", "ingresso"]);
+    expect(hub.checklists.map((c) => c.id)).toEqual(["geral", "almier", "omie-webcafe", "show", "feira", "ingresso"]);
     expect(hub.checklists.find((c) => c.id === "geral").group).toBe("geral");
     expect(hub.opportunities.every((o) => hub.plans.some((p) => p.id === o.planId))).toBe(true);
   });
@@ -17,8 +17,8 @@ describe("carreira: dados iniciais", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("mantém o que já foi salvo", () => {
-    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], driveLink: "https://drive" };
-    expect(normalizeCareerHub(saved)).toEqual({ ...saved, templatesVersion: 2 });
+    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
+    expect(normalizeCareerHub(saved)).toEqual(saved);
   });
 });
 
@@ -131,5 +131,67 @@ describe("checklist geral ampliado (só adiciona)", () => {
     const removed = removeChecklistItem(hub, "geral", newId);
     const again = normalizeCareerHub(JSON.parse(JSON.stringify(removed)));
     expect(allItems(geral(again)).find((i) => i.id === newId)).toBeUndefined();
+  });
+});
+
+import CHECKLISTS_V2 from "./fixtures/checklists-v2.json";
+
+describe("versão 3: processos Omie (só adiciona)", () => {
+  const byId = (hub, id) => hub.checklists.find((c) => c.id === id);
+  const allItems = (c) => c.sections.flatMap((s) => s.items);
+  const v2Hub = () => {
+    const h = defaultCareerHub();
+    h.templatesVersion = 2;
+    h.checklists = h.checklists.filter((c) => CHECKLISTS_V2[c.id]).map((c) => ({ ...c, sections: CHECKLISTS_V2[c.id].map((s) => ({ id: s.id, title: s.title, items: s.items.map(([id, text]) => ({ id, text, done: false })) })) }));
+    return h;
+  };
+
+  it("nenhum item da versão 2 muda de id, texto ou ordem relativa, em nenhum checklist", () => {
+    const hub = defaultCareerHub();
+    for (const [id, secs] of Object.entries(CHECKLISTS_V2)) {
+      const old = secs.flatMap((s) => s.items);
+      const kept = allItems(byId(hub, id)).filter((i) => old.some(([oid]) => oid === i.id)).map((i) => [i.id, i.text]);
+      expect(kept).toEqual(old);
+      const titles = byId(hub, id).sections.map((s) => [s.id, s.title]);
+      for (const s of secs) expect(titles).toContainEqual([s.id, s.title]);
+    }
+  });
+
+  it("geral ganha a seção de evento online/híbrido", () => {
+    const g = byId(defaultCareerHub(), "geral");
+    const online = g.sections.find((s) => /online/i.test(s.title));
+    expect(online).toBeTruthy();
+    expect(online.items.map((i) => i.text).join(" ")).toMatch(/grava/i);
+  });
+
+  it("Omie ganha processo, comunicação e logística (CLI) e tem o WebCafé ao lado", () => {
+    const hub = defaultCareerHub();
+    const titles = byId(hub, "almier").sections.map((s) => s.title).join(" | ");
+    expect(titles).toMatch(/Logística/);
+    expect(titles).toMatch(/Comunicação/);
+    expect(allItems(byId(hub, "almier")).length).toBeGreaterThan(70);
+    const wc = byId(hub, "omie-webcafe");
+    expect(wc).toMatchObject({ name: "Omie – WebCafé", group: "especifico" });
+    expect(allItems(wc).length).toBeGreaterThan(40);
+  });
+
+  it("ids são únicos em todos os checklists", () => {
+    const ids = defaultCareerHub().checklists.flatMap((c) => allItems(c).map((i) => i.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("dados salvos na versão 2 recebem itens e checklist novos; o que eu apaguei na v2 não volta", () => {
+    const saved = v2Hub();
+    const geral = byId(saved, "geral");
+    const v2ItemId = allItems(geral).find((i) => /-v2-/.test(i.id)).id;
+    geral.sections = geral.sections.map((s) => ({ ...s, items: s.items.filter((i) => i.id !== v2ItemId).map((i) => (i.id === "geral-0-0" ? { ...i, done: true } : i)) }));
+    const hub = normalizeCareerHub(JSON.parse(JSON.stringify(saved)));
+    const fresh = defaultCareerHub();
+    expect(allItems(byId(hub, "geral")).find((i) => i.id === v2ItemId)).toBeUndefined();
+    expect(allItems(byId(hub, "geral")).find((i) => i.id === "geral-0-0").done).toBe(true);
+    expect(allItems(byId(hub, "geral"))).toHaveLength(allItems(byId(fresh, "geral")).length - 1);
+    expect(allItems(byId(hub, "almier"))).toHaveLength(allItems(byId(fresh, "almier")).length);
+    expect(hub.checklists.map((c) => c.id)).toEqual(fresh.checklists.map((c) => c.id));
+    expect(hub.templatesVersion).toBe(TEMPLATES_VERSION);
   });
 });

@@ -14,8 +14,11 @@ const sec = (title, items) => ({ title, items });
 // Checklist geral: o que se repete em qualquer evento, em qualquer lugar (montado a partir de todos os checklists recebidos).
 // Itens marcados com n(...) e seções nsec(...) entraram na versão 2 (ampliação). Os demais são os originais:
 // nunca mudar texto, ordem entre eles nem remover, porque os ids dependem disso e há marcações salvas.
-const n = (text) => ({ isNew: true, text });
-const nsec = (title, items) => ({ isNew: true, title, items: items.map((t) => (typeof t === "string" ? n(t) : t)) });
+const n = (text, v = 2) => ({ isNew: true, v, text });
+const nsec = (title, items, v = 2) => ({ isNew: true, v, title, items: items.map((t) => (typeof t === "string" ? n(t, v) : t)) });
+// Versão 3 (processos Omie, dez/2026).
+const n3 = (text) => n(text, 3);
+const nsec3 = (title, items) => nsec(title, items, 3);
 
 const GERAL = [
   sec("1. Briefing e definição", [
@@ -24,9 +27,11 @@ const GERAL = [
     n("Definir metas e indicadores de sucesso (público, leads, vendas, satisfação, mídia gerada)"),
     "Definir nome, tema e conceito do evento",
     "Definir data, horário e lotação estimada",
+    n3("Classificar o porte do evento (pequeno, médio ou grande) para dimensionar divulgação, verba e equipe"),
     n("Checar conflitos de data (feriados, eventos concorrentes, outros eventos da empresa)"),
     "Definir atrações, palestrantes ou conteúdo",
     n("Mapear quem aprova o quê (área solicitante, liderança, jurídico, marca)"),
+    n3("Listar todas as áreas impactadas e chamar todas para o kickoff (comercial, compras, jurídico, financeiro, marketing, TI, operações)"),
     n("Definir os responsáveis por cada frente (produção, comunicação, financeiro, convidados)"),
     "Reunião de kickoff com o time (levar números e referências do último evento)",
     n("Montar o cronograma macro do projeto (marcos e prazos até o evento)"),
@@ -44,6 +49,8 @@ const GERAL = [
     n("Controlar prazos de pagamento, sinais e notas fiscais"),
     n("Conferir regras de cancelamento e multas antes de assinar"),
     "Definir fontes de receita, se houver (ingressos, lotes, patrocínio)",
+    n3("Lançar cada custo na planilha no momento da contratação, com o número do pedido / chamado de pagamento"),
+    n3("Antes de fechar cada contratação, conferir se ainda tem saldo; se não tiver, pedir aprovação antes"),
     "Atualizar a planilha de orçado x realizado ao longo do projeto",
   ]),
   sec("3. Local e documentação", [
@@ -70,6 +77,10 @@ const GERAL = [
     "Reunião de alinhamento com os fornecedores",
     "Combinar com cada fornecedor data e horário de entrega e montagem",
     n("Lista de contatos de emergência de todos os fornecedores"),
+    n3("Transporte de materiais: pedir com antecedência (15 a 25 dias, mais se tiver montagem de kits)"),
+    n3("Passar para a transportadora: lista de materiais, volumes, peso, dimensões, endereço com CEP, dados para nota fiscal de remessa, responsável pelo recebimento, janela de entrega e regras de acesso (docas, elevador)"),
+    n3("Confirmar a entrega dos materiais 48 a 24 horas antes"),
+    n3("Planejar a logística reversa (o que volta, quando e com quem)"),
   ]),
   sec("5. Atrações e roteiro", [
     "Fechar contratos de atrações / palestrantes",
@@ -81,6 +92,19 @@ const GERAL = [
     "Fazer o roteiro minuto a minuto (run of show) com responsáveis",
     n("Ensaio geral com atrações, apresentador e técnica"),
     n("Cachês, notas fiscais e pagamentos das atrações"),
+  ]),
+  nsec3("5.1 Se for online ou híbrido", [
+    "Definir a plataforma de transmissão e a conta (Zoom, YouTube, LinkedIn, Stream)",
+    "Criar a sala / link e definir host, co-hosts e moderador do chat",
+    "Roteiro do host com os CTAs e quem responde as perguntas técnicas no chat",
+    "Peças da transmissão: background virtual, vinheta de abertura e encerramento, nome e cargo na tela e tela de espera",
+    "Ensaio técnico (áudio, vídeo e tela compartilhada) na véspera ou 30 minutos antes",
+    "Entrar na sala 15 a 20 minutos antes, com o PPT de backup pronto",
+    "Iniciar a gravação antes de abrir para o público",
+    "Enquete ou dinâmica de interação",
+    "Plano de contingência técnica (queda de internet, palestrante sem áudio)",
+    "Editar e publicar a gravação e enviar para os inscritos",
+    "Lista de presentes x ausentes para o comercial / CRM",
   ]),
   sec("6. Comunicação e materiais", [
     n("Definir mensagem principal, tom de voz e hashtag do evento"),
@@ -97,10 +121,19 @@ const GERAL = [
     n("Sinalização do local: direcional, banners, backdrop, totens e saídas"),
     n("Conteúdo das telas: vinheta de abertura, intervalos, patrocinadores e encerramento"),
     n("Revisar textos, ortografia e logos de todos os materiais antes de imprimir"),
+    n3("Régua de contagem regressiva (save the date, convite, faltam 2 semanas, 1 semana, 3 dias, é amanhã, é hoje)"),
+    n3("Gerar links com UTM para saber de onde vêm os inscritos"),
+    n3("Alinhar antes o que vai ser fotografado e gravado na cobertura"),
+    n3("Sorteios e promoções: validar o regulamento com o jurídico"),
+    n3("Se for parceria: contrato de uso de marca, compartilhamento de base (LGPD) e kit de divulgação para o parceiro"),
+    n3("Prazo de produção dos brindes: papelaria 5–10 dias úteis; personalizados 10–15; vestuário 15–20; kits 15–25; sob medida 25–35"),
   ]),
   nsec("6.1 Convidados e inscrições", [
     "Montar a lista de convidados e VIPs (com segmentação)",
     "Enviar convites e controlar confirmações (RSVP) e lista de espera",
+    n3("Acompanhar o número de inscritos e fazer reforço de divulgação se a adesão estiver baixa"),
+    n3("Mandar o número de inscritos para o comercial / liderança com frequência combinada"),
+    n3("Lista de convidados com documento para a portaria, se o local exigir"),
     "Levantar restrições alimentares e necessidades de acessibilidade",
     "Definir o kit do participante (crachá, credencial, brinde, programação)",
     "Plano de recepção dos VIPs (quem recebe, onde ficam, lugares reservados)",
@@ -118,11 +151,14 @@ const GERAL = [
     "Escala do staff com horários de pausa e alimentação",
     "One page de contatos: equipe, fornecedores, local e emergência",
     "Definir canais no dia (grupo de WhatsApp, rádios e quem fala com quem)",
+    n3("Reuniões de acompanhamento recorrentes com pauta padrão"),
+    n3("War room (sala de decisões rápidas) nos dias críticos, se necessário"),
     "Enviar o status do projeto para os envolvidos com frequência combinada",
   ]),
   sec("7. Semana do evento", [
     "Confirmações finais (fornecedores, horários, lista de convidados e VIPs)",
     n("Confirmar horário de chegada de atrações e palestrantes"),
+    n3("Treinamento do time que vai atender o público (conteúdo, produtos e abordagem)"),
     "Reunião de alinhamento com equipe e líderes de fornecedores (cronograma, planta e emergência)",
     "Definir credenciais por tipo de acesso (staff, produção, imprensa, VIP)",
     n("Testar a plataforma de credenciamento / ingressos"),
@@ -171,8 +207,13 @@ const GERAL = [
     n("Post de encerramento nas redes"),
     n("Enviar os leads para o comercial / CRM"),
     "Pesquisa de satisfação em até 48 horas",
+    n3("Certificado de participação (se tiver)"),
+    n3("Enviar a lista de participantes para a área solicitante"),
+    n3("Desdobrar o conteúdo do evento (recortes, TBT, blog, newsletter)"),
+    n3("Pedir os números de CRM (entregas, aberturas, cliques), de redes sociais e dos links com UTM para o relatório"),
     "Relatório pós-evento (público, leads, resultados, fotos)",
     n("Comparar resultados com as metas definidas no briefing"),
+    n3("Acompanhar resultados em 30, 60 e 90 dias (vendas, oportunidades geradas)"),
     "Reunião de feedback com a equipe (acertos e melhorias)",
     n("Avaliar os fornecedores para os próximos eventos"),
     n("Arquivar tudo no Drive (contratos, notas, fotos, relatório)"),
@@ -184,9 +225,19 @@ const GERAL = [
 // (id interno "almier" mantido para não perder marcações já salvas; o nome certo é Omie.)
 const ALMIER = [
   sec("Planejamento", [
+    n3("Reunião de pré-briefing (alinhamento macro): Liderança, Eventos, Criação e Branding, Marketing de Produto"),
     "Reunião de briefing com a área solicitante",
+    n3("Classificar o porte do evento (P, M ou G) e montar o retroplanning a partir da data do evento"),
     "1ª reunião de kickoff – definições (apresentar números e imagens de referência do último evento)",
+    n3("Kickoff com o PPT padrão e todas as áreas impactadas: conteúdo/palestrante, Eventos, Branding, Criação, Educação, MKT de Produto, Serviços Financeiros, Compras/Jurídico/Financeiro, área solicitante, comercial (EC/EV/SDR), Social, PR, CRM, SEO/PLG/Blog, Tech e Ops"),
+    n3("Definir no kickoff: objetivo principal, verba, resultado esperado e se tem lançamento de produto"),
+    n3("Definir os KPIs do evento"),
+    n3("Puxar a agenda comercial paralela com as áreas comerciais impactadas (EC/EV/SDR)"),
+    n3("Criar o grupo privado do evento no Slack com as áreas envolvidas (compras e jurídico: centralizar no grupo eventos-compras)"),
+    n3("Preencher a planilha de controle de eventos"),
     "2ª reunião de kickoff – alinhamento e status",
+    n3("Reuniões de trabalho recorrentes com o PPT padrão"),
+    n3("War room, se necessário"),
     "Criar apresentação pré-evento",
     "Reunião de briefing com o time antes do evento",
   ]),
@@ -201,16 +252,29 @@ const ALMIER = [
     "Receber mapeamento das tomadas",
   ]),
   sec("Orçamentos e compras", [
+    n3("Copiar o modelo \"Orçamento (Nome do projeto / Evento)\", renomear com o nome oficial e salvar na pasta do projeto em Eventos 2027"),
+    n3("Preencher o cabeçalho da planilha do evento: projeto, modelo do evento, data, local e responsável"),
     "Anexar todos os orçamentos no Drive (orçamento geral e de cada fornecedor)",
     "Atualizar planilha de orçamentos",
     "Enviar histórico de propostas",
+    n3("Antes de fechar com o fornecedor: conferir centro de custo, % de utilização, linha orçamentária e saldo do mês"),
+    n3("Saldo zerado ou insuficiente: pedir aprovação de remanejamento à liderança (financeiro ou gestão de Eventos) antes de lançar"),
     "Abertura de pipes: internet, brinde, seguro, taxas, serviços, staff e outros",
+    n3("Lançar cada contratação na aba Lançamentos no momento da aprovação (nunca no fim do mês): área, responsável, centro de custo, linha orçamentária, mês de pagamento, descrição, projeto, quantidade, valor unitário, razão social, nº Pipefy e observações"),
+    n3("Na planilha do evento, item a item: descrição, responsável, fornecedor, observação, quantidade e diárias, Pipefy marcado, nº Pipefy, centro de custo, linha orçamentária e status"),
+    n3("Não mexer nas fórmulas (Valor Total, linha TOTAL e abas de orçamento mensal) nem na linha 4 de exemplo"),
+    n3("Acompanhar a linha TOTAL a cada inclusão para o projeto não passar do orçamento aprovado"),
     "Validar / solicitar cadastro de fornecedores (se aplicável)",
     "Acordar com os fornecedores as entregas (dia e horário)",
+    n3("Compras com entrega na CLI: avisar Compras no Pipefy, informar se o material vai para estoque ou para um evento e garantir o agendamento do fornecedor com a CLI"),
   ]),
   sec("Brindes e materiais", [
+    n3("Definir o que tem que ter no evento (ativação, promotora, cenografia, lojinha, brindes P/M/G, sacolas, folheteria, tela de demonstração, café/frigobar Omie, alimentação, credenciamento, DJ ou música, audiovisual, backdrop, painel de fotos, fotógrafo)"),
     "Solicitar orçamento de brindes",
     "Definição de brindes",
+    n3("Pedir os brindes no prazo de produção: papelaria 5–10 dias úteis; personalizados e eletrônicos de linha 10–15; vestuário 15–20; kits 15–25 (+3 a 5 de montagem); sob medida 25–35"),
+    n3("Brindes para eventos de Contabilidade + Omie: pedir com 30 dias de antecedência, com aprovação da gestão, à liderança de Eventos (com justificativa e dados do lead)"),
+    n3("Consultar o saldo do estoque interno da Omie antes de confirmar qualquer material"),
     "Alinhar local para armazenamento dos brindes",
     "Recebimento de brindes",
     "Verificar folders / flyers disponíveis",
@@ -218,14 +282,44 @@ const ALMIER = [
     "Solicitar tablet (se aplicável)",
     "Ajustar a LP do evento",
     "Atualizar PPT \"vídeo de transição das telas\"",
+    n3("Incluir a marca AWS (parceira Omie) onde for necessário"),
+    n3("Certificado de participação (se tiver)"),
+  ]),
+  nsec3("Comunicação (régua Omie)", [
+    "Solicitar o KV e apresentar o KV final (Eventos e Branding)",
+    "CRM conforme o porte: G – save the date, convite oficial, contagem regressiva, cupom e spoiler das novidades, vídeos; M e P – convite oficial e \"é amanhã!\"",
+    "Peças de WhatsApp e CRM: save the date, convite oficial, faltam xx dias, faltam 2 semanas, 1 semana, 3 dias, é amanhã e é hoje",
+    "Disparo de WhatsApp para contatos estratégicos e RSVP (quando necessário)",
+    "Card de WhatsApp para o comercial com a copy da estratégia de CRM",
+    "Social: seguir a estratégia de CRM com vídeos humanizados e prova social (P: divulgação mais espaçada)",
+    "Newsletter, site de eventos e blog Omie conforme o porte (G: tema destaque do mês; M e P: calendário de eventos)",
+    "Pop-up ou comunicação no produto (ERP, G-Click, OneFlow), se aplicável",
+    "Arte com desconto ou ingresso cortesia, se houver",
+    "Header do Sympla, RSVP e BG do evento",
+    "Peças offline: banner e folheteria",
+    "Alinhar antes o que será gravado na cobertura do evento",
+    "Durante (G): cobertura e mensagens sincronizadas com a agenda do evento",
+  ]),
+  nsec3("Logística (CLI)", [
+    "Identificar o prazo mínimo (SLA): 25 dias para evento do calendário oficial, 20 dias se tiver manuseio ou montagem de kits, 15 dias para volumes prontos",
+    "Formalizar a solicitação por e-mail à CLI com @eventos e @compras em cópia",
+    "Informar os materiais (com SKU, se já estiverem na CLI), quantidades, total de volumes, peso, dimensões e se precisa de manuseio",
+    "Informar endereço completo com CEP, CNPJ ou CPF para a nota fiscal de remessa, responsável pelo recebimento (nome e telefone), janela de entrega e regras de acesso (docas, elevadores, horários)",
+    "Confirmar a programação de entrega com a CLI de 48 a 24 horas antes e acompanhar o recebimento",
+    "Envio por Lalamove ou app: avisar a recepção da Omie (data e horário), deixar tudo separado e identificado e acompanhar até a entrega",
+    "Retirada presencial: separar, identificar com nome completo e área e avisar a recepção",
+    "Programar a logística reversa (data, horário, endereço, responsável e lista do que volta)",
   ]),
   sec("Equipe e SDRs", [
     "Receber lista de SDRs participantes",
     "Incluir SDRs na plataforma",
     "Montar cronograma colaboradores x dias de evento",
     "Travar a agenda do time",
+    n3("Reunião de treinamento comercial com o time que vai atender (conteúdos e foco em produto), com o PPT padrão"),
+    n3("Grupo temporário de WhatsApp do evento (de 1 semana antes até o pós), com Compras e Jurídico se precisar"),
   ]),
   sec("Evento", [
+    n3("Eventos no 5º andar: lista com CPF dos convidados, TI (projetor e microfone), coffee, brindes, folheteria e organização do espaço"),
     "Levar borrifador",
     "Acompanhar montagem e acesso aos estandes",
     "1º dia de evento",
@@ -233,8 +327,19 @@ const ALMIER = [
     "Desmontagem",
   ]),
   sec("Pós-evento", [
+    n3("E-mail de agradecimento com pesquisa NPS (quem responde recebe as apresentações) por CRM, WhatsApp ou chatbot"),
+    n3("E-mail para palestrantes e para parceiros patrocinadores"),
+    n3("Enviar a lista de participantes para a área solicitante"),
+    n3("Conteúdo pós: TBT e recortes exclusivos em social, newsletter, blog e site de eventos (Conecta)"),
+    n3("Cadência comercial pós-evento"),
     "Relatório pós-evento",
+    n3("Report completo com números de CRM e de redes sociais"),
+    n3("Fechamento no Slack com big numbers e dados padronizados"),
+    n3("Acompanhar resultados em 30, 60 e 90 dias"),
     "Atualização de orçado x realizado",
+    n3("Conferência: todos os itens com Pipefy marcado, nº preenchido, status concluído e lançados na aba Lançamentos"),
+    n3("Prestação de contas final com o financeiro: valor total realizado, arquivo salvo na pasta do projeto e orçamento encerrado"),
+    n3("Formulário de feedback dos fornecedores para Compras e Jurídico"),
     "Devolução dos tablets (TI)",
     "Devolução dos carregadores (Facilities)",
   ]),
@@ -346,9 +451,97 @@ const INGRESSO = [
   ]),
 ];
 
+const OMIE_OLD_DESCRIPTION = "Participação da empresa em feiras: stand, brindes, SDRs e pipes.";
+const OMIE_DESCRIPTION = "Participação da empresa em feiras: stand, brindes, SDRs e pipes. Também: reuniões, orçamento, comunicação e logística (CLI).";
+
+const WEBCAFE = [
+  sec("Definição do evento", [
+    "Alinhar com Marketing de Produto para relacionar os produtos ao tema",
+    "Entender as dores do público ao definir o tema",
+    "Definir o tema",
+    "Aprovação do tema (gestão de Eventos e Educação)",
+    "Definir data, hora e palestrante",
+    "Preencher a planilha de controle de eventos",
+    "Alinhar com o palestrante: foto, mini bio, PPT, prazos e materiais de divulgação",
+  ]),
+  sec("Criação e configurações", [
+    "Criar / editar a capa do evento",
+    "Criar a sala do Zoom",
+    "Criar o evento no Sympla",
+    "Criar o convite na agenda (Google)",
+    "Gerar link tagueado (Bitly e UTM)",
+    "Criar grupo no WhatsApp ou Slack para centralizar as informações",
+    "Criar o quadro \"Você sabia?\" com o time de Marketing (se necessário)",
+    "Roteiro para o vídeo do palestrante (se necessário)",
+    "Roteiro do host com os CTAs estratégicos",
+    "Enviar o cronograma do dia no grupo, junto com o BG",
+  ]),
+  sec("Materiais e PPT", [
+    "Editar / solicitar peças: stories, WhatsApp, e-mail e Sistema Omie (ERP, G-Click, OneFlow, Omie Cash e Decola CNPJ)",
+    "Pedir / reforçar o PPT do palestrante e o vídeo de divulgação (com o roteiro)",
+    "Enviar o PPT do palestrante para revisão (time de Criação)",
+    "Revisão de conteúdo aprovada pelo palestrante",
+    "Salvar o PPT final aprovado + backup na pasta do palestrante no Drive",
+    "Subir os materiais do WebCafé na pasta compartilhada do Drive",
+  ]),
+  sec("Divulgação", [
+    "Abrir chamado de CRM (convite oficial, é amanhã e agradecimento) e avaliar disparos de reforço conforme as inscrições",
+    "Enviar as peças e o link para o time de Social e pedir a programação das publicações",
+    "Disparar a copy de divulgação no grupo dos ECs",
+    "Disparar a copy de divulgação no grupo dos Conectas",
+    "Acionar o responsável pelo grupo Slack Divulgação Grupos Educação",
+    "Collab com Omie Contadores – alinhar com o responsável os melhores dias e horários",
+    "Extra: grupo VocêPode (acionar o responsável pelo grupo)",
+    "Newsletter: calendário trimestral e convite do mês (time de Branding)",
+    "Blog: alinhar matéria vinculada ao site de eventos (responsável pelo blog)",
+    "Pop-up ou comunicação no produto, se aplicável",
+  ]),
+  sec("Acompanhamento pré-evento", [
+    "Começar a cadência de divulgação 20 dias antes",
+    "Reforços de divulgação conforme a necessidade",
+    "Confirmação final com o palestrante e envio do cronograma",
+    "Monitorar o número de inscritos",
+    "Mandar o número de inscritos no grupo dos ECs (1x por semana) e no comunicados-ecs do Slack (2x por semana)",
+    "Garantir que todos os inscritos tenham acesso",
+  ]),
+  sec("Dia do evento", [
+    "Disparar o lembrete aos inscritos com o link de acesso (Sympla) – 30 minutos antes",
+    "Entrar na sala 15 a 20 minutos antes",
+    "Checar o PPT de backup",
+    "Testes no Zoom (música, PPT de backup, enquete)",
+    "Confirmar com o palestrante que está tudo certo antes de abrir a sala",
+    "Definir quem faz a introdução / host (Eventos ou Marketing de Produto)",
+    "Ativar a enquete do Zoom",
+    "Definir a moderação do chat / Q&A",
+    "Confirmar que a gravação começou antes de abrir para o público",
+    "Plano de contingência técnica",
+    "Fazer o check-in",
+  ]),
+  sec("Pós-evento", [
+    "Disponibilizar a gravação no YouTube (definir capa e corte)",
+    "Compartilhar os materiais usados no Canva",
+    "E-mail de agradecimento via CRM com os 3 CTAs (opcional)",
+    "Pesquisa NPS e certificado de participação",
+    "Coletar feedbacks",
+    "Follow-up com o palestrante e oportunidades para próximas edições",
+    "Analisar resultados: inscritos, presentes, participantes por canal de divulgação e perfil do público",
+    "Acompanhamento em 90 dias no Databricks e atualizar a planilha Report_EVENTOS-Omie",
+  ]),
+  sec("Relatórios e registro", [
+    "Pedir o relatório de métricas ao CRM (entregas, aberturas, cliques)",
+    "Pedir o relatório de Social Media (time de Social)",
+    "Analisar o resultado do link tagueado / UTM",
+    "Analisar o desempenho no YouTube (validar o período com a gestão de Eventos)",
+    "Registrar os resultados na planilha de controle do evento",
+    "Retrospectiva rápida: o que funcionou e o que ajustar",
+    "Documentar cases e aprendizados para reaproveitar em divulgações futuras",
+  ]),
+];
+
 const TEMPLATES = [
   { id: "geral", name: "Checklist geral de eventos", group: "geral", description: "Serve para qualquer evento, em qualquer lugar.", sections: GERAL },
-  { id: "almier", name: "Omie", group: "especifico", description: "Participação da empresa em feiras: stand, brindes, SDRs e pipes.", sections: ALMIER },
+  { id: "almier", name: "Omie", group: "especifico", description: OMIE_DESCRIPTION, sections: ALMIER },
+  { id: "omie-webcafe", name: "Omie – WebCafé", group: "especifico", description: "Evento online da Omie: tema, Zoom e Sympla, divulgação, dia do evento e relatórios.", sections: WEBCAFE, since: 3 },
   { id: "show", name: "Produção de show", group: "especifico", description: "Artistas, riders, palco, bilheteria e bar.", sections: SHOW },
   { id: "feira", name: "Organização de feira (pavilhão)", group: "especifico", description: "Quando a organização da feira é sua: planta, expositores e montadoras.", sections: FEIRA },
   { id: "ingresso", name: "Evento com ingresso e patrocínio", group: "especifico", description: "Vendas, patrocinadores, marketing e comunicação ao vivo.", sections: INGRESSO },
@@ -356,14 +549,16 @@ const TEMPLATES = [
 
 // Ids estáveis: originais por posição entre os originais; novos (v2) por ordem de declaração.
 function buildSections(tid, sections) {
-  let si = 0, ns = 0, ni = 0;
+  let si = 0;
+  const ns = {}, ni = {};
+  const next = (bag, v) => { bag[v] = (bag[v] || 0) + 1; return bag[v] - 1; };
   return sections.map((sct) => {
-    const id = sct.isNew ? `${tid}-v2s-${ns++}` : `${tid}-s${si}`;
+    const id = sct.isNew ? `${tid}-v${sct.v}s-${next(ns, sct.v)}` : `${tid}-s${si}`;
     const sIdx = sct.isNew ? null : si++;
     let ii = 0;
     const items = sct.items.map((it) => {
       if (typeof it === "string") return { id: `${tid}-${sIdx}-${ii++}`, text: it, done: false };
-      return { id: `${tid}-v2-${ni++}`, text: it.text, done: false };
+      return { id: `${tid}-v${it.v}-${next(ni, it.v)}`, text: it.text, done: false };
     });
     return { id, title: sct.title, items };
   });
@@ -410,8 +605,8 @@ const OLD_OMIE_NAMES = ["Almier – feira como expositora", "Omier – feira com
 const arr = (v) => (Array.isArray(v) ? v : []);
 // Encaixa seções e itens novos (v2) do modelo num checklist salvo antes da ampliação,
 // cada um logo depois do vizinho anterior que já existe. Nada salvo é alterado ou removido.
-function mergeNewTemplateItems(saved, template) {
-  const isNewId = (id) => /-v2s?-/.test(id);
+function mergeNewTemplateItems(saved, template, fromVersion) {
+  const isNewId = (id) => { const m = /-v(\d+)s?-/.exec(id); return !!m && Number(m[1]) > fromVersion; };
   const sections = saved.sections.map((sct) => ({ ...sct, items: [...sct.items] }));
   template.sections.forEach((tSec, tsi) => {
     let target = sections.find((x) => x.id === tSec.id);
@@ -430,14 +625,26 @@ function mergeNewTemplateItems(saved, template) {
   return { ...saved, sections };
 }
 
-export const TEMPLATES_VERSION = 2;
+export const TEMPLATES_VERSION = 3;
 
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();
   let checklists = arr(raw.checklists).map((c) => ({ ...c, name: OLD_OMIE_NAMES.includes(c.name) ? "Omie" : c.name, sections: arr(c.sections).map((s) => ({ ...s, items: arr(s.items) })) }));
-  if (!(raw.templatesVersion >= TEMPLATES_VERSION)) {
+  const fromVersion = Number(raw.templatesVersion) || 1;
+  if (fromVersion < TEMPLATES_VERSION) {
     const templates = defaultChecklists();
-    checklists = checklists.map((c) => { const t = templates.find((x) => x.id === c.id); return t ? mergeNewTemplateItems(c, t) : c; });
+    checklists = checklists.map((c) => {
+      const t = templates.find((x) => x.id === c.id);
+      if (!t) return c;
+      const merged = mergeNewTemplateItems(c, t, fromVersion);
+      return c.description === OMIE_OLD_DESCRIPTION && t.id === "almier" ? { ...merged, description: t.description } : merged;
+    });
+    // Checklists inteiros que surgiram depois da versão salva entram logo após o vizinho anterior.
+    templates.forEach((t, ti) => {
+      if (!(TEMPLATES[ti].since > fromVersion) || checklists.some((c) => c.id === t.id)) return;
+      const prev = templates.slice(0, ti).reverse().map((x) => checklists.findIndex((c) => c.id === x.id)).find((i) => i >= 0);
+      checklists.splice(prev === undefined ? checklists.length : prev + 1, 0, t);
+    });
   }
   return {
     plans: arr(raw.plans), opportunities: arr(raw.opportunities), checklists,
