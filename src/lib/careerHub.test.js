@@ -56,3 +56,17 @@ describe("oportunidades", () => {
     expect(sortOpportunities(list, "2026-12-10").map((o) => o.id)).toEqual(["perto", "longe", "sem", "enc", "vencida"]);
   });
 });
+
+describe("nome Omier", () => {
+  it("o modelo padrão se chama Omier", () => {
+    const c = defaultCareerHub().checklists.find((x) => x.id === "almier");
+    expect(c.name).toMatch(/^Omier/);
+  });
+  it("corrige 'Almier' em dados já salvos sem perder marcações", () => {
+    const saved = defaultCareerHub();
+    saved.checklists = saved.checklists.map((c) => (c.id === "almier" ? { ...c, name: "Almier – feira como expositora", sections: c.sections.map((s, i) => (i === 0 ? { ...s, items: s.items.map((it, j) => (j === 0 ? { ...it, done: true } : it)) } : s)) } : c));
+    const c = normalizeCareerHub(saved).checklists.find((x) => x.id === "almier");
+    expect(c.name).toBe("Omier – feira como expositora");
+    expect(c.sections[0].items[0].done).toBe(true);
+  });
+});
