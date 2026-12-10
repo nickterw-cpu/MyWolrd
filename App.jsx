@@ -3733,8 +3733,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
   const [editing, setEditing] = useState(null);
   const [tab, setTab] = useState("visao");
   const [filterStatus, setFilterStatus] = useState("todos");
-  // Mês de referência padrão: o mês anterior ao atual (em dezembro, abre em novembro).
-  const [selectedMonth, setSelectedMonth] = useState(() => addMonths(`${localDateStr(new Date()).slice(0, 7)}-01`, -1).slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => localDateStr(new Date()).slice(0, 7));
   const [invoiceExpenseCardId, setInvoiceExpenseCardId] = useState("");
   const [invoiceExpenseMonth, setInvoiceExpenseMonth] = useState("");
   const [editingInvoiceCard, setEditingInvoiceCard] = useState(null);
