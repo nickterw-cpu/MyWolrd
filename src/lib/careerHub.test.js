@@ -57,16 +57,16 @@ describe("oportunidades", () => {
   });
 });
 
-describe("nome Omier", () => {
-  it("o modelo padrão se chama Omier", () => {
+describe("nome Omie", () => {
+  it("o modelo padrão se chama só Omie", () => {
     const c = defaultCareerHub().checklists.find((x) => x.id === "almier");
-    expect(c.name).toMatch(/^Omier/);
+    expect(c.name).toBe("Omie");
   });
-  it("corrige 'Almier' em dados já salvos sem perder marcações", () => {
+  it.each(["Almier – feira como expositora", "Omier – feira como expositora"])("corrige '%s' em dados já salvos sem perder marcações", (oldName) => {
     const saved = defaultCareerHub();
-    saved.checklists = saved.checklists.map((c) => (c.id === "almier" ? { ...c, name: "Almier – feira como expositora", sections: c.sections.map((s, i) => (i === 0 ? { ...s, items: s.items.map((it, j) => (j === 0 ? { ...it, done: true } : it)) } : s)) } : c));
+    saved.checklists = saved.checklists.map((c) => (c.id === "almier" ? { ...c, name: oldName, sections: c.sections.map((s, i) => (i === 0 ? { ...s, items: s.items.map((it, j) => (j === 0 ? { ...it, done: true } : it)) } : s)) } : c));
     const c = normalizeCareerHub(saved).checklists.find((x) => x.id === "almier");
-    expect(c.name).toBe("Omier – feira como expositora");
+    expect(c.name).toBe("Omie");
     expect(c.sections[0].items[0].done).toBe(true);
   });
 });

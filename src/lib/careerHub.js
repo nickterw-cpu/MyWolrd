@@ -91,7 +91,7 @@ const GERAL = [
 ];
 
 // Específicos: o que só aparece num tipo de evento.
-// (id interno "almier" mantido para não perder marcações já salvas; o nome certo é Omier.)
+// (id interno "almier" mantido para não perder marcações já salvas; o nome certo é Omie.)
 const ALMIER = [
   sec("Planejamento", [
     "Reunião de briefing com a área solicitante",
@@ -258,7 +258,7 @@ const INGRESSO = [
 
 const TEMPLATES = [
   { id: "geral", name: "Checklist geral de eventos", group: "geral", description: "Serve para qualquer evento, em qualquer lugar.", sections: GERAL },
-  { id: "almier", name: "Omier – feira como expositora", group: "especifico", description: "Participação da empresa em feiras: stand, brindes, SDRs e pipes.", sections: ALMIER },
+  { id: "almier", name: "Omie", group: "especifico", description: "Participação da empresa em feiras: stand, brindes, SDRs e pipes.", sections: ALMIER },
   { id: "show", name: "Produção de show", group: "especifico", description: "Artistas, riders, palco, bilheteria e bar.", sections: SHOW },
   { id: "feira", name: "Organização de feira (pavilhão)", group: "especifico", description: "Quando a organização da feira é sua: planta, expositores e montadoras.", sections: FEIRA },
   { id: "ingresso", name: "Evento com ingresso e patrocínio", group: "especifico", description: "Vendas, patrocinadores, marketing e comunicação ao vivo.", sections: INGRESSO },
@@ -301,12 +301,13 @@ export function defaultCareerHub() {
   return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), driveLink: "" };
 }
 
+const OLD_OMIE_NAMES = ["Almier – feira como expositora", "Omier – feira como expositora"];
 const arr = (v) => (Array.isArray(v) ? v : []);
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();
   return {
     plans: arr(raw.plans), opportunities: arr(raw.opportunities),
-    checklists: arr(raw.checklists).map((c) => ({ ...c, name: typeof c.name === "string" ? c.name.replace(/Almier/g, "Omier") : c.name, sections: arr(c.sections).map((s) => ({ ...s, items: arr(s.items) })) })),
+    checklists: arr(raw.checklists).map((c) => ({ ...c, name: OLD_OMIE_NAMES.includes(c.name) ? "Omie" : c.name, sections: arr(c.sections).map((s) => ({ ...s, items: arr(s.items) })) })),
     driveLink: typeof raw.driveLink === "string" ? raw.driveLink : "",
   };
 }
