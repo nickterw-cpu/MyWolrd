@@ -13,7 +13,7 @@ import { procedureHasFutureSession, procedureNextSession } from "./src/lib/proce
 import { garmentBox, zoomFrame } from "./src/lib/garmentPhoto.js";
 import {
   OPPORTUNITY_STATUSES, OPPORTUNITY_TYPES, PLAN_LEVELS, addChecklistItem, checklistProgress, daysUntil, normalizeCareerHub, removeChecklistItem,
-  resetChecklist, sortOpportunities, toggleChecklistItem,
+  resetChecklist, sortOpportunities, toggleChecklistItem, EVENT_FORMATS, checklistMatchesFormat, filterChecklistByFormat,
 } from "./src/lib/careerHub.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -43,7 +43,7 @@ import {
   GraduationCap, Briefcase, Sparkle, Image as ImageIcon, BookHeart, SearchCheck, Compass,
   HardDrive, Mail, FileText, BookOpen, ShoppingBag, ShoppingCart, Heart, Bot, Palette, ListChecks,
   Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell,
-  Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus
+  Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -6914,15 +6914,30 @@ function ChecklistProgressBar({ checklist }) {
   );
 }
 
+// Filtro por formato do evento (fica lembrado neste aparelho).
+function ChecklistFormatFilter({ value, onChange }) {
+  return (
+    <div className="cr-ward-chips" role="group" aria-label="Filtrar por formato do evento" style={{ marginBottom: 14 }}>
+      <span className="cr-sub" style={{ margin: "0 4px 0 0", display: "inline-flex", alignItems: "center", gap: 4 }}><Filter size={13} /> Formato</span>
+      {EVENT_FORMATS.map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={value === id} className={`cr-ward-chip ${value === id ? "is-on" : ""}`} onClick={() => onChange(id)}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
 function CareerChecklists({ hub, save }) {
+  const [format, setFormatState] = useState(() => { try { return localStorage.getItem("central:career-format") || "todos"; } catch { return "todos"; } });
+  const setFormat = (id) => { setFormatState(id); try { localStorage.setItem("central:career-format", id); } catch { /* sem armazenamento local */ } };
   const [openId, setOpenId] = useState(null);
   const [editMode, setEditMode] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [closed, setClosed] = useState({});
-  const open = hub.checklists.find((c) => c.id === openId);
+  const openFull = hub.checklists.find((c) => c.id === openId);
+  const open = openFull && filterChecklistByFormat(openFull, format);
   if (open) {
-    const { done } = checklistProgress(open);
+    const { done } = checklistProgress(openFull);
     return (
       <div>
         <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
@@ -6934,7 +6949,9 @@ function CareerChecklists({ hub, save }) {
         </div>
         <h2 className="cr-serif" style={{ margin: "14px 0 2px" }}>{open.name}</h2>
         {open.description && <p className="cr-sub" style={{ marginTop: 0 }}>{open.description}</p>}
-        <div style={{ margin: "8px 0 16px" }}><ChecklistProgressBar checklist={open} /></div>
+        <div style={{ margin: "8px 0 12px" }}><ChecklistProgressBar checklist={open} /></div>
+        <ChecklistFormatFilter value={format} onChange={setFormat} />
+        {open.sections.length === 0 && <p className="cr-empty">Nada deste checklist é para eventos neste formato.</p>}
         {open.sections.map((section) => {
           const sDone = section.items.filter((i) => i.done).length;
           const isClosed = closed[section.id];
@@ -6982,10 +6999,12 @@ function CareerChecklists({ hub, save }) {
       <ChecklistProgressBar checklist={c} />
     </button>
   );
-  const general = hub.checklists.filter((c) => c.group === "geral");
-  const specific = hub.checklists.filter((c) => c.group !== "geral");
+  const visible = hub.checklists.filter((c) => checklistMatchesFormat(c, format)).map((c) => filterChecklistByFormat(c, format));
+  const general = visible.filter((c) => c.group === "geral");
+  const specific = visible.filter((c) => c.group !== "geral");
   return (
     <div>
+      <ChecklistFormatFilter value={format} onChange={setFormat} />
       {general.length > 0 && <><SectionTitle title="Geral" /><div className="cr-checklist-grid">{general.map(card)}</div></>}
       {specific.length > 0 && <><SectionTitle title="Específicos" /><div className="cr-checklist-grid">{specific.map(card)}</div></>}
     </div>

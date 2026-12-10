@@ -15,17 +15,27 @@ const sec = (title, items) => ({ title, items });
 // Itens marcados com n(...) e seções nsec(...) entraram na versão 2 (ampliação). Os demais são os originais:
 // nunca mudar texto, ordem entre eles nem remover, porque os ids dependem disso e há marcações salvas.
 const n = (text, v = 2) => ({ isNew: true, v, text });
-const nsec = (title, items, v = 2) => ({ isNew: true, v, title, items: items.map((t) => (typeof t === "string" ? n(t, v) : t)) });
+const nsec = (title, items, v = 2) => ({ isNew: true, v, title, items: items.map((t) => (typeof t === "string" ? n(t, v) : t.orig ? { ...n(t.text, v), only: t.only } : t)) });
+// Versão 4 (itens genéricos vindos da Omie / WebCafé).
+const n4 = (text) => n(text, 4);
+// Formato: P(...) = só presencial (aparece em Presencial e Híbrido); O(...) = só online (Online e Híbrido);
+// A(...) = qualquer formato, mesmo dentro de seção presencial. Sem marcação = segue a seção (ou serve para todos).
+const tagFormat = (x, only) => (typeof x === "string" ? { orig: true, text: x, only } : { ...x, only });
+const P = (x) => tagFormat(x, "presencial");
+const O = (x) => tagFormat(x, "online");
+const A = (x) => tagFormat(x, "todos");
 // Versão 3 (processos Omie, dez/2026).
 const n3 = (text) => n(text, 3);
 const nsec3 = (title, items) => nsec(title, items, 3);
 
 const GERAL = [
   sec("1. Briefing e definição", [
+    n4("Reunião de pré-briefing com a liderança para alinhar o macro antes do briefing"),
     "Reunião de briefing com a área solicitante / cliente",
     "Definir objetivo, público-alvo e formato (presencial, híbrido ou online)",
     n("Definir metas e indicadores de sucesso (público, leads, vendas, satisfação, mídia gerada)"),
     "Definir nome, tema e conceito do evento",
+    n4("Escolher o tema a partir das dores e interesses do público"),
     "Definir data, horário e lotação estimada",
     n3("Classificar o porte do evento (pequeno, médio ou grande) para dimensionar divulgação, verba e equipe"),
     n("Checar conflitos de data (feriados, eventos concorrentes, outros eventos da empresa)"),
@@ -34,6 +44,8 @@ const GERAL = [
     n3("Listar todas as áreas impactadas e chamar todas para o kickoff (comercial, compras, jurídico, financeiro, marketing, TI, operações)"),
     n("Definir os responsáveis por cada frente (produção, comunicação, financeiro, convidados)"),
     "Reunião de kickoff com o time (levar números e referências do último evento)",
+    n4("Criar a apresentação pré-evento (objetivo, números e referências do último evento, cronograma e responsáveis)"),
+    n4("Alinhar com o comercial as ações paralelas no evento (agenda de reuniões com clientes e prospects)"),
     n("Montar o cronograma macro do projeto (marcos e prazos até o evento)"),
     n("Criar a pasta do evento no Drive e o grupo de comunicação do time"),
     "Travar a agenda do time e montar o cronograma colaboradores x dias de evento",
@@ -51,9 +63,11 @@ const GERAL = [
     "Definir fontes de receita, se houver (ingressos, lotes, patrocínio)",
     n3("Lançar cada custo na planilha no momento da contratação, com o número do pedido / chamado de pagamento"),
     n3("Antes de fechar cada contratação, conferir se ainda tem saldo; se não tiver, pedir aprovação antes"),
+    n4("Acompanhar o status de cada contratação (em negociação, aguardando aprovação, contratado, pago)"),
+    n4("Conferir o total da planilha a cada nova contratação para não passar do orçamento"),
     "Atualizar a planilha de orçado x realizado ao longo do projeto",
   ]),
-  sec("3. Local e documentação", [
+  P(sec("3. Local e documentação", [
     "Escolher o local e fazer visita técnica (capacidade, acessibilidade, energia, internet, estacionamento, docas)",
     n("Fazer pré-reserva da data e ter um local plano B"),
     "Receber a planta e o mapeamento das tomadas / pontos de energia",
@@ -64,36 +78,39 @@ const GERAL = [
     n("Acessibilidade: rampas, banheiro PCD, lugares reservados e intérprete de Libras se necessário"),
     n("Acesso e logística: estacionamento/valet, transporte, carga e descarga"),
     n("Hospedagem para equipe e convidados de fora (se aplicável)"),
-    n("LGPD: autorização de uso de imagem e de dados dos participantes"),
-  ]),
+    A(n("LGPD: autorização de uso de imagem e de dados dos participantes")),
+  ])),
   sec("4. Fornecedores", [
-    "Cotar, negociar e contratar fornecedores (A&B, som, luz, LED, cenografia/stand, mobiliário, limpeza, segurança, brigada, internet, staff)",
-    n("Contratar fotógrafo e videomaker"),
+    P("Cotar, negociar e contratar fornecedores (A&B, som, luz, LED, cenografia/stand, mobiliário, limpeza, segurança, brigada, internet, staff)"),
+    P(n("Contratar fotógrafo e videomaker")),
     n("Contratos assinados com escopo, prazos, entregas e multas"),
     "Validar o cadastro dos fornecedores",
-    n("Pedir ART / laudo das estruturas (palco, box truss, stand, arquibancada)"),
-    n("Energia de backup (gerador ou nobreak) para o que não pode cair"),
-    n("Alimentação e água da equipe e do staff nos dias de montagem e evento"),
+    n4("Enviar as artes finais para a gráfica, o fornecedor ou o portal do evento dentro do prazo"),
+    P(n("Pedir ART / laudo das estruturas (palco, box truss, stand, arquibancada)")),
+    P(n("Energia de backup (gerador ou nobreak) para o que não pode cair")),
+    P(n("Alimentação e água da equipe e do staff nos dias de montagem e evento")),
     "Reunião de alinhamento com os fornecedores",
-    "Combinar com cada fornecedor data e horário de entrega e montagem",
+    P("Combinar com cada fornecedor data e horário de entrega e montagem"),
     n("Lista de contatos de emergência de todos os fornecedores"),
-    n3("Transporte de materiais: pedir com antecedência (15 a 25 dias, mais se tiver montagem de kits)"),
-    n3("Passar para a transportadora: lista de materiais, volumes, peso, dimensões, endereço com CEP, dados para nota fiscal de remessa, responsável pelo recebimento, janela de entrega e regras de acesso (docas, elevador)"),
-    n3("Confirmar a entrega dos materiais 48 a 24 horas antes"),
-    n3("Planejar a logística reversa (o que volta, quando e com quem)"),
+    P(n3("Transporte de materiais: pedir com antecedência (15 a 25 dias, mais se tiver montagem de kits)")),
+    P(n3("Passar para a transportadora: lista de materiais, volumes, peso, dimensões, endereço com CEP, dados para nota fiscal de remessa, responsável pelo recebimento, janela de entrega e regras de acesso (docas, elevador)")),
+    P(n3("Confirmar a entrega dos materiais 48 a 24 horas antes")),
+    P(n3("Planejar a logística reversa (o que volta, quando e com quem)")),
   ]),
   sec("5. Atrações e roteiro", [
     "Fechar contratos de atrações / palestrantes",
     n("Briefing para atrações / palestrantes (público, tempo, formato, o que pode e o que não pode)"),
-    "Receber riders técnico e de camarim (se houver atração)",
+    P("Receber riders técnico e de camarim (se houver atração)"),
     n("Receber as apresentações dos palestrantes com antecedência e testar"),
-    "Organizar viagem, hospedagem e transfer das atrações",
+    P("Organizar viagem, hospedagem e transfer das atrações"),
     n("Contratar mestre de cerimônias / apresentador e enviar o script"),
     "Fazer o roteiro minuto a minuto (run of show) com responsáveis",
+    n4("Revisar a apresentação do palestrante (marca, ortografia) e guardar uma cópia de backup no Drive"),
+    n4("Vídeo do palestrante convidando para o evento (com roteiro)"),
     n("Ensaio geral com atrações, apresentador e técnica"),
     n("Cachês, notas fiscais e pagamentos das atrações"),
   ]),
-  nsec3("5.1 Se for online ou híbrido", [
+  O(nsec3("5.1 Se for online ou híbrido", [
     "Definir a plataforma de transmissão e a conta (Zoom, YouTube, LinkedIn, Stream)",
     "Criar a sala / link e definir host, co-hosts e moderador do chat",
     "Roteiro do host com os CTAs e quem responde as perguntas técnicas no chat",
@@ -105,7 +122,7 @@ const GERAL = [
     "Plano de contingência técnica (queda de internet, palestrante sem áudio)",
     "Editar e publicar a gravação e enviar para os inscritos",
     "Lista de presentes x ausentes para o comercial / CRM",
-  ]),
+  ])),
   sec("6. Comunicação e materiais", [
     n("Definir mensagem principal, tom de voz e hashtag do evento"),
     "Criar identidade visual e artes (peças, stand, telas)",
@@ -116,11 +133,16 @@ const GERAL = [
     "Landing page / plataforma de inscrição ou ingressos",
     n("Página de informações / FAQ: endereço, horários, estacionamento, dress code, acessibilidade"),
     n("E-mails automáticos: confirmação, lembretes (7 dias e 1 dia antes) e instruções de chegada"),
+    n4("Consultar o estoque de brindes e materiais antes de comprar"),
     "Brindes: orçamento, definição, recebimento e local para guardar",
-    "Materiais impressos: folders, flyers, crachás e sinalização",
-    n("Sinalização do local: direcional, banners, backdrop, totens e saídas"),
+    n4("Definir os extras do evento (ativações, cenografia, lojinha, painel de fotos, DJ ou música, alimentação)"),
+    P("Materiais impressos: folders, flyers, crachás e sinalização"),
+    P(n("Sinalização do local: direcional, banners, backdrop, totens e saídas")),
     n("Conteúdo das telas: vinheta de abertura, intervalos, patrocinadores e encerramento"),
     n("Revisar textos, ortografia e logos de todos os materiais antes de imprimir"),
+    n4("Incluir as marcas de parceiros e patrocinadores nas peças (conferir as regras de uso)"),
+    n4("Material pronto para o time comercial divulgar (card e texto)"),
+    n4("Acionar parceiros, grupos e collabs para divulgar"),
     n3("Régua de contagem regressiva (save the date, convite, faltam 2 semanas, 1 semana, 3 dias, é amanhã, é hoje)"),
     n3("Gerar links com UTM para saber de onde vêm os inscritos"),
     n3("Alinhar antes o que vai ser fotografado e gravado na cobertura"),
@@ -131,23 +153,25 @@ const GERAL = [
   nsec("6.1 Convidados e inscrições", [
     "Montar a lista de convidados e VIPs (com segmentação)",
     "Enviar convites e controlar confirmações (RSVP) e lista de espera",
+    n4("Enviar convite de calendário para os inscritos (com link ou endereço)"),
     n3("Acompanhar o número de inscritos e fazer reforço de divulgação se a adesão estiver baixa"),
     n3("Mandar o número de inscritos para o comercial / liderança com frequência combinada"),
-    n3("Lista de convidados com documento para a portaria, se o local exigir"),
+    P(n3("Lista de convidados com documento para a portaria, se o local exigir")),
     "Levantar restrições alimentares e necessidades de acessibilidade",
-    "Definir o kit do participante (crachá, credencial, brinde, programação)",
-    "Plano de recepção dos VIPs (quem recebe, onde ficam, lugares reservados)",
+    P("Definir o kit do participante (crachá, credencial, brinde, programação)"),
+    P("Plano de recepção dos VIPs (quem recebe, onde ficam, lugares reservados)"),
   ]),
   nsec("6.2 Imprensa e influenciadores", [
     "Press release e lista de imprensa",
     "Convidar imprensa e influenciadores",
     "Definir porta-voz e alinhar as mensagens",
-    "Espaço e credenciamento para imprensa",
+    P("Espaço e credenciamento para imprensa"),
     "Clipping e relatório de mídia depois do evento",
   ]),
   nsec("6.3 Comunicação interna", [
     "Comunicar o evento internamente (comunicado para a empresa e áreas envolvidas)",
     "Manual / briefing do staff: horários, postos, dress code, regras e respostas para dúvidas comuns",
+    n4("Lista da equipe que vai trabalhar no evento e cadastro de cada pessoa na plataforma / credenciamento do organizador"),
     "Escala do staff com horários de pausa e alimentação",
     "One page de contatos: equipe, fornecedores, local e emergência",
     "Definir canais no dia (grupo de WhatsApp, rádios e quem fala com quem)",
@@ -160,16 +184,16 @@ const GERAL = [
     n("Confirmar horário de chegada de atrações e palestrantes"),
     n3("Treinamento do time que vai atender o público (conteúdo, produtos e abordagem)"),
     "Reunião de alinhamento com equipe e líderes de fornecedores (cronograma, planta e emergência)",
-    "Definir credenciais por tipo de acesso (staff, produção, imprensa, VIP)",
+    P("Definir credenciais por tipo de acesso (staff, produção, imprensa, VIP)"),
     n("Testar a plataforma de credenciamento / ingressos"),
-    n("Conferir a chegada e o armazenamento de brindes e materiais"),
-    "Separar equipamentos emprestados (tablets, carregadores, rádios)",
-    n("Imprimir roteiro, planta, lista de convidados e one page de contatos"),
-    n("Ver a previsão do tempo e o plano B para áreas abertas"),
+    P(n("Conferir a chegada e o armazenamento de brindes e materiais")),
+    P("Separar equipamentos emprestados (tablets, carregadores, rádios)"),
+    P(n("Imprimir roteiro, planta, lista de convidados e one page de contatos")),
+    P(n("Ver a previsão do tempo e o plano B para áreas abertas")),
     n("Enviar o lembrete final aos participantes"),
-    "Kit de produção: prancheta, rádios e baterias, fita crepe, silver tape, tesoura, abraçadeiras, extensões, carregadores, borrifador e primeiros socorros",
+    P("Kit de produção: prancheta, rádios e baterias, fita crepe, silver tape, tesoura, abraçadeiras, extensões, carregadores, borrifador e primeiros socorros"),
   ]),
-  sec("8. Montagem", [
+  P(sec("8. Montagem", [
     "Acompanhar a montagem e a entrada de equipamentos",
     n("Conferir stand / cenografia com o projeto aprovado"),
     "Testar som, luz, telas/projeção, internet e sinalização",
@@ -180,27 +204,27 @@ const GERAL = [
     "Conferir limpeza e decoração",
     "Treinar o staff e posicionar cada pessoa no seu posto",
     n("Fotografar a montagem finalizada (registro)"),
-  ]),
+  ])),
   sec("9. Dia do evento", [
-    "Chegar antes do primeiro fornecedor",
+    P("Chegar antes do primeiro fornecedor"),
     n("Briefing rápido com a equipe antes de abrir as portas"),
-    "Vistoria de bombeiros / segurança antes de abrir",
-    "Credenciamento funcionando (QR code, crachás, filas)",
-    n("Controle de público e lotação"),
+    P("Vistoria de bombeiros / segurança antes de abrir"),
+    P("Credenciamento funcionando (QR code, crachás, filas)"),
+    P(n("Controle de público e lotação")),
     "Controlar o cronograma e avisar palestrantes/equipe do tempo",
     "Receber e acompanhar atrações e VIPs",
-    n("Ponto de atendimento ao participante (dúvidas, achados e perdidos)"),
-    "Monitorar A&B, limpeza, banheiros e segurança",
+    P(n("Ponto de atendimento ao participante (dúvidas, achados e perdidos)")),
+    P("Monitorar A&B, limpeza, banheiros e segurança"),
     "Fotos, vídeos e cobertura nas redes",
     n("Stories e posts em tempo real (seguir o calendário de posts)"),
     n("Captar leads e contatos"),
-    "Caixa e vendas (se houver)",
+    P("Caixa e vendas (se houver)"),
     "Plano de contingência para imprevistos (atrasos, falhas, clima)",
     n("Anotar ocorrências e pontos de melhoria durante o evento"),
   ]),
   sec("10. Desmontagem e pós-evento", [
-    "Supervisionar a desmontagem e entregar o local (vistoria e termo de entrega)",
-    "Devolver equipamentos emprestados (TI, Facilities, locadoras)",
+    P("Supervisionar a desmontagem e entregar o local (vistoria e termo de entrega)"),
+    P("Devolver equipamentos emprestados (TI, Facilities, locadoras)"),
     "Fechamento financeiro: notas, pagamentos e orçado x realizado",
     n("Agradecimento a participantes, palestrantes, patrocinadores, fornecedores e equipe"),
     n("Enviar fotos, vídeos e materiais aos participantes"),
@@ -213,6 +237,8 @@ const GERAL = [
     n3("Pedir os números de CRM (entregas, aberturas, cliques), de redes sociais e dos links com UTM para o relatório"),
     "Relatório pós-evento (público, leads, resultados, fotos)",
     n("Comparar resultados com as metas definidas no briefing"),
+    n4("Compartilhar os big numbers (principais números) com os envolvidos"),
+    n4("Follow-up com os palestrantes e oportunidades para próximas edições"),
     n3("Acompanhar resultados em 30, 60 e 90 dias (vendas, oportunidades geradas)"),
     "Reunião de feedback com a equipe (acertos e melhorias)",
     n("Avaliar os fornecedores para os próximos eventos"),
@@ -241,7 +267,7 @@ const ALMIER = [
     "Criar apresentação pré-evento",
     "Reunião de briefing com o time antes do evento",
   ]),
-  sec("Stand", [
+  P(sec("Stand", [
     "Definição do stand",
     "Definir fornecedor do stand (se aplicável)",
     "Definição do maquinário do stand",
@@ -250,7 +276,7 @@ const ALMIER = [
     "Recebimento do manual do expositor",
     "Validação do manual do expositor",
     "Receber mapeamento das tomadas",
-  ]),
+  ])),
   sec("Orçamentos e compras", [
     n3("Copiar o modelo \"Orçamento (Nome do projeto / Evento)\", renomear com o nome oficial e salvar na pasta do projeto em Eventos 2027"),
     n3("Preencher o cabeçalho da planilha do evento: projeto, modelo do evento, data, local e responsável"),
@@ -300,7 +326,7 @@ const ALMIER = [
     "Alinhar antes o que será gravado na cobertura do evento",
     "Durante (G): cobertura e mensagens sincronizadas com a agenda do evento",
   ]),
-  nsec3("Logística (CLI)", [
+  P(nsec3("Logística (CLI)", [
     "Identificar o prazo mínimo (SLA): 25 dias para evento do calendário oficial, 20 dias se tiver manuseio ou montagem de kits, 15 dias para volumes prontos",
     "Formalizar a solicitação por e-mail à CLI com @eventos e @compras em cópia",
     "Informar os materiais (com SKU, se já estiverem na CLI), quantidades, total de volumes, peso, dimensões e se precisa de manuseio",
@@ -309,7 +335,7 @@ const ALMIER = [
     "Envio por Lalamove ou app: avisar a recepção da Omie (data e horário), deixar tudo separado e identificado e acompanhar até a entrega",
     "Retirada presencial: separar, identificar com nome completo e área e avisar a recepção",
     "Programar a logística reversa (data, horário, endereço, responsável e lista do que volta)",
-  ]),
+  ])),
   sec("Equipe e SDRs", [
     "Receber lista de SDRs participantes",
     "Incluir SDRs na plataforma",
@@ -318,14 +344,14 @@ const ALMIER = [
     n3("Reunião de treinamento comercial com o time que vai atender (conteúdos e foco em produto), com o PPT padrão"),
     n3("Grupo temporário de WhatsApp do evento (de 1 semana antes até o pós), com Compras e Jurídico se precisar"),
   ]),
-  sec("Evento", [
+  P(sec("Evento", [
     n3("Eventos no 5º andar: lista com CPF dos convidados, TI (projetor e microfone), coffee, brindes, folheteria e organização do espaço"),
     "Levar borrifador",
     "Acompanhar montagem e acesso aos estandes",
     "1º dia de evento",
     "2º dia de evento",
     "Desmontagem",
-  ]),
+  ])),
   sec("Pós-evento", [
     n3("E-mail de agradecimento com pesquisa NPS (quem responde recebe as apresentações) por CRM, WhatsApp ou chatbot"),
     n3("E-mail para palestrantes e para parceiros patrocinadores"),
@@ -541,10 +567,10 @@ const WEBCAFE = [
 const TEMPLATES = [
   { id: "geral", name: "Checklist geral de eventos", group: "geral", description: "Serve para qualquer evento, em qualquer lugar.", sections: GERAL },
   { id: "almier", name: "Omie", group: "especifico", description: OMIE_DESCRIPTION, sections: ALMIER },
-  { id: "omie-webcafe", name: "Omie – WebCafé", group: "especifico", description: "Evento online da Omie: tema, Zoom e Sympla, divulgação, dia do evento e relatórios.", sections: WEBCAFE, since: 3 },
-  { id: "show", name: "Produção de show", group: "especifico", description: "Artistas, riders, palco, bilheteria e bar.", sections: SHOW },
-  { id: "feira", name: "Organização de feira (pavilhão)", group: "especifico", description: "Quando a organização da feira é sua: planta, expositores e montadoras.", sections: FEIRA },
-  { id: "ingresso", name: "Evento com ingresso e patrocínio", group: "especifico", description: "Vendas, patrocinadores, marketing e comunicação ao vivo.", sections: INGRESSO },
+  { id: "omie-webcafe", name: "Omie – WebCafé", group: "especifico", description: "Evento online da Omie: tema, Zoom e Sympla, divulgação, dia do evento e relatórios.", sections: WEBCAFE, since: 3, formats: "online" },
+  { id: "show", name: "Produção de show", group: "especifico", description: "Artistas, riders, palco, bilheteria e bar.", sections: SHOW, formats: "presencial" },
+  { id: "feira", name: "Organização de feira (pavilhão)", group: "especifico", description: "Quando a organização da feira é sua: planta, expositores e montadoras.", sections: FEIRA, formats: "presencial" },
+  { id: "ingresso", name: "Evento com ingresso e patrocínio", group: "especifico", description: "Vendas, patrocinadores, marketing e comunicação ao vivo.", sections: INGRESSO, formats: "presencial" },
 ];
 
 // Ids estáveis: originais por posição entre os originais; novos (v2) por ordem de declaração.
@@ -557,12 +583,18 @@ function buildSections(tid, sections) {
     const sIdx = sct.isNew ? null : si++;
     let ii = 0;
     const items = sct.items.map((it) => {
-      if (typeof it === "string") return { id: `${tid}-${sIdx}-${ii++}`, text: it, done: false };
-      return { id: `${tid}-v${it.v}-${next(ni, it.v)}`, text: it.text, done: false };
+      const item = typeof it === "string" || it.orig
+        ? { id: `${tid}-${sIdx}-${ii++}`, text: typeof it === "string" ? it : it.text, done: false }
+        : { id: `${tid}-v${it.v}-${next(ni, it.v)}`, text: it.text, done: false };
+      if (it.only) FORMAT_INDEX[item.id] = it.only;
+      return item;
     });
+    if (sct.only) FORMAT_INDEX[id] = sct.only;
     return { id, title: sct.title, items };
   });
 }
+
+const FORMAT_INDEX = {};
 
 export function defaultChecklists() {
   return TEMPLATES.map((t) => ({
@@ -625,7 +657,7 @@ function mergeNewTemplateItems(saved, template, fromVersion) {
   return { ...saved, sections };
 }
 
-export const TEMPLATES_VERSION = 3;
+export const TEMPLATES_VERSION = 4;
 
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();
@@ -651,6 +683,23 @@ export function normalizeCareerHub(raw) {
     driveLink: typeof raw.driveLink === "string" ? raw.driveLink : "",
     templatesVersion: TEMPLATES_VERSION,
   };
+}
+
+// Filtro por formato. "todos" mostra tudo; "hibrido" também (evento híbrido tem parte presencial e parte online).
+export const EVENT_FORMATS = [["todos", "Todos"], ["presencial", "Presencial"], ["online", "Online"], ["hibrido", "Híbrido"]];
+defaultChecklists(); // preenche FORMAT_INDEX
+const fitsFormat = (only, format) => !only || only === "todos" || format === "todos" || format === "hibrido" || only === format;
+export function checklistMatchesFormat(checklist, format) {
+  const t = TEMPLATES.find((x) => x.id === checklist.id);
+  return fitsFormat(t?.formats, format);
+}
+export function filterChecklistByFormat(checklist, format) {
+  if (format === "todos" || format === "hibrido") return checklist;
+  const sections = checklist.sections
+    .map((s) => ({ ...s, items: s.items.filter((i) => fitsFormat(FORMAT_INDEX[i.id] ?? FORMAT_INDEX[s.id], format)) }))
+    // some a seção que ficou vazia pelo filtro; seção que já era vazia continua se for do formato
+    .filter((s, idx) => s.items.length > 0 || (checklist.sections[idx].items.length === 0 && fitsFormat(FORMAT_INDEX[s.id], format)));
+  return { ...checklist, sections };
 }
 
 export function checklistProgress(checklist) {

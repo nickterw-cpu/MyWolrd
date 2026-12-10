@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addChecklistItem, checklistProgress, daysUntil, defaultCareerHub, normalizeCareerHub, removeChecklistItem, resetChecklist,
-  sortOpportunities, toggleChecklistItem, TEMPLATES_VERSION,
+  sortOpportunities, toggleChecklistItem, TEMPLATES_VERSION, filterChecklistByFormat, checklistMatchesFormat,
 } from "./careerHub.js";
 
 describe("carreira: dados iniciais", () => {
@@ -193,5 +193,83 @@ describe("versão 3: processos Omie (só adiciona)", () => {
     expect(allItems(byId(hub, "almier"))).toHaveLength(allItems(byId(fresh, "almier")).length);
     expect(hub.checklists.map((c) => c.id)).toEqual(fresh.checklists.map((c) => c.id));
     expect(hub.templatesVersion).toBe(TEMPLATES_VERSION);
+  });
+});
+
+import CHECKLISTS_V3 from "./fixtures/checklists-v3.json";
+
+describe("versão 4: itens genéricos da Omie no geral (só adiciona)", () => {
+  const byId = (hub, id) => hub.checklists.find((c) => c.id === id);
+  const allItems = (c) => c.sections.flatMap((s) => s.items);
+
+  it("nenhum item da versão 3 muda de id, texto ou ordem relativa", () => {
+    const hub = defaultCareerHub();
+    for (const [id, secs] of Object.entries(CHECKLISTS_V3)) {
+      const old = secs.flatMap((s) => s.items);
+      const kept = allItems(byId(hub, id)).filter((i) => old.some(([oid]) => oid === i.id)).map((i) => [i.id, i.text]);
+      expect(kept).toEqual(old);
+    }
+  });
+
+  it("geral ganha os itens genéricos que só estavam na Omie / WebCafé", () => {
+    const texts = allItems(byId(defaultCareerHub(), "geral")).map((i) => i.text).join("\n");
+    for (const re of [/apresentação pré-evento/i, /pré-briefing/i, /status de cada contratação/i, /estoque/i, /parceiros e patrocinadores nas peças/i, /time comercial divulgar/i, /big numbers/i, /follow-up com os palestrantes/i, /convite de calendário/i, /equipe que vai trabalhar/i]) {
+      expect(texts).toMatch(re);
+    }
+  });
+
+  it("dados salvos na versão 3 recebem só os itens da versão 4", () => {
+    const saved = defaultCareerHub();
+    saved.templatesVersion = 3;
+    saved.checklists = saved.checklists.map((c) => ({ ...c, sections: CHECKLISTS_V3[c.id].map((s) => ({ id: s.id, title: s.title, items: s.items.map(([id, text]) => ({ id, text, done: false })) })) }));
+    const v3Id = allItems(byId(saved, "geral")).find((i) => /-v3-/.test(i.id)).id;
+    byId(saved, "geral").sections = byId(saved, "geral").sections.map((s) => ({ ...s, items: s.items.filter((i) => i.id !== v3Id) }));
+    const hub = normalizeCareerHub(JSON.parse(JSON.stringify(saved)));
+    expect(allItems(byId(hub, "geral")).find((i) => i.id === v3Id)).toBeUndefined();
+    expect(allItems(byId(hub, "geral"))).toHaveLength(allItems(byId(defaultCareerHub(), "geral")).length - 1);
+  });
+});
+
+describe("filtro por formato (presencial / online / híbrido)", () => {
+  const hub = defaultCareerHub();
+  const byId = (id) => hub.checklists.find((c) => c.id === id);
+  const titles = (c) => c.sections.map((s) => s.title);
+  const count = (c) => c.sections.reduce((a, s) => a + s.items.length, 0);
+
+  it("'todos' e 'híbrido' mostram tudo", () => {
+    for (const c of hub.checklists) {
+      expect(count(filterChecklistByFormat(c, "todos"))).toBe(count(c));
+      expect(count(filterChecklistByFormat(c, "hibrido"))).toBe(count(c));
+    }
+  });
+
+  it("online esconde o que é só presencial e mantém a seção online", () => {
+    const g = filterChecklistByFormat(byId("geral"), "online");
+    expect(titles(g)).toContain("5.1 Se for online ou híbrido");
+    expect(titles(g)).not.toContain("8. Montagem");
+    const local = g.sections.find((s) => s.title === "3. Local e documentação");
+    expect(local.items.map((i) => i.text)).toEqual(["LGPD: autorização de uso de imagem e de dados dos participantes"]);
+    expect(count(g)).toBeLessThan(count(byId("geral")));
+  });
+
+  it("presencial esconde a seção online", () => {
+    const g = filterChecklistByFormat(byId("geral"), "presencial");
+    expect(titles(g)).not.toContain("5.1 Se for online ou híbrido");
+    expect(titles(g)).toContain("8. Montagem");
+  });
+
+  it("item que eu criei numa seção segue o formato da seção", () => {
+    const montagem = byId("geral").sections.find((s) => s.title === "8. Montagem");
+    const withMine = { ...byId("geral"), sections: byId("geral").sections.map((s) => (s.id === montagem.id ? { ...s, items: [...s.items, { id: "meu", text: "Meu item", done: false }] } : s)) };
+    expect(filterChecklistByFormat(withMine, "online").sections.some((s) => s.id === montagem.id)).toBe(false);
+    expect(filterChecklistByFormat(withMine, "presencial").sections.find((s) => s.id === montagem.id).items.some((i) => i.id === "meu")).toBe(true);
+  });
+
+  it("quais checklists aparecem em cada formato", () => {
+    const ids = (f) => hub.checklists.filter((c) => checklistMatchesFormat(c, f)).map((c) => c.id);
+    expect(ids("todos")).toEqual(["geral", "almier", "omie-webcafe", "show", "feira", "ingresso"]);
+    expect(ids("online")).toEqual(["geral", "almier", "omie-webcafe"]);
+    expect(ids("presencial")).toEqual(["geral", "almier", "show", "feira", "ingresso"]);
+    expect(ids("hibrido")).toEqual(["geral", "almier", "omie-webcafe", "show", "feira", "ingresso"]);
   });
 });
