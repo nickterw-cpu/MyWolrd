@@ -12,6 +12,10 @@ import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
 import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
 import { garmentBox, zoomFrame } from "./src/lib/garmentPhoto.js";
 import {
+  OPPORTUNITY_STATUSES, OPPORTUNITY_TYPES, PLAN_LEVELS, addChecklistItem, checklistProgress, daysUntil, normalizeCareerHub, removeChecklistItem,
+  resetChecklist, sortOpportunities, toggleChecklistItem,
+} from "./src/lib/careerHub.js";
+import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceTitle, referencedPhotoIds, removeLook, removePiece,
   searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces, dropWheringOriginals, importPhotoSources, stripWheringNotes, cleanWheringNotes, placeAfter,
@@ -77,6 +81,7 @@ const KEYS = {
   fitness: "central:fitness",
   fitnessMedia: "central:fitness-media",
   wardrobe: "central:wardrobe",
+  careerHub: "central:career-hub",
 };
 // cada foto do armário fica num registro próprio: salvar uma peça não reenvia as fotos de todas
 const WARDROBE_PHOTO_KEY = (id) => `central:wardrobe-photo:${id}`;
@@ -1678,6 +1683,27 @@ const GlobalStyle = () => (
     .cr-ward-import { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
     .cr-ward-import:hover { color: var(--ink); }
     .cr-ward-import:disabled { cursor: default; opacity: 0.7; }
+    .cr-career-plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .cr-career-plan { margin: 0; border-left: 4px solid var(--line); min-width: 0; }
+    .cr-career-plan.is-principal { border-left-color: var(--clay); }
+    .cr-career-plan.is-segundo { border-left-color: var(--sage); }
+    .cr-career-level { font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); }
+    .cr-career-plan-title { font-family: inherit; font-size: 16px; font-weight: 600; margin: 2px 0 0; overflow-wrap: anywhere; display: block; }
+    .cr-career-text { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; margin: 8px 0 0; overflow-wrap: anywhere; }
+    .cr-career-steps { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
+    .cr-career-opp { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .cr-career-opp:last-child { border-bottom: none; }
+    .cr-career-opp.is-closed { opacity: 0.6; }
+    .cr-career-opp-title { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+    .cr-career-opp-actions { gap: 4px; flex-wrap: wrap; align-items: center; }
+    .cr-career-opp-actions .cr-select { width: auto; min-width: 0; max-width: 190px; padding-top: 6px; padding-bottom: 6px; }
+    .cr-career-deadline { display: inline-block; margin-top: 6px; font-size: 12px; padding: 3px 9px; border-radius: 100px; background: #EFE8DE; color: var(--ink); }
+    .cr-career-deadline.is-urgent { background: #F0DAD3; color: #8A3A2E; font-weight: 600; }
+    .cr-career-deadline.is-past { background: transparent; color: var(--ink-soft); border: 1px dashed var(--line); }
+    .cr-checklist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .cr-checklist-card { display: flex; flex-direction: column; align-items: stretch; text-align: left; margin: 0; cursor: pointer; font: inherit; color: inherit; }
+    .cr-checklist-section { margin-bottom: 12px; }
+    .cr-checklist-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; background: none; border: none; padding: 0 0 6px; font: inherit; font-weight: 600; font-size: 14.5px; color: var(--ink); cursor: pointer; text-align: left; }
     .cr-care-symbol { flex: 0 0 auto; }
     .cr-ward-pic-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 0 0 auto; }
     .cr-ward-adjust-btn { background: none; border: none; font: inherit; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; padding: 2px 4px; }
@@ -6691,24 +6717,344 @@ function CourseModal({ item, areaId, areas, onSave, onClose }) {
   );
 }
 
-function CareerView({ career, setCareer }) {
+// ===== Carreira: planos, oportunidades, checklists de eventos e pasta do currículo =====
+const PLAN_LEVEL_LABEL = Object.fromEntries(PLAN_LEVELS);
+const PLAN_LEVEL_GROUP = { principal: "Plano principal", segundo: "Segundo plano", b: "Planos B" };
+
+function deadlineChip(deadline, today, status) {
+  const d = daysUntil(deadline, today);
+  if (d === null) return null;
+  if (status === "Encerrada") return { text: fmtDateBR(deadline), tone: "" };
+  if (d < 0) return { text: `Prazo passou (${fmtDateBR(deadline)})`, tone: "is-past" };
+  if (d === 0) return { text: "Termina hoje", tone: "is-urgent" };
+  if (d <= 7) return { text: `Faltam ${d} ${d === 1 ? "dia" : "dias"} · ${fmtDateBR(deadline)}`, tone: "is-urgent" };
+  return { text: `Até ${fmtDateBR(deadline)}`, tone: "" };
+}
+
+function PlanModal({ item, onSave, onClose }) {
+  const [form, setForm] = useState(item || { title: "", level: "b", notes: "", nextSteps: "" });
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  return (
+    <Modal title={item ? "Editar plano" : "Novo plano"} onClose={onClose}>
+      <div className="cr-field"><label className="cr-label">Nome do plano</label>
+        <input className="cr-input" value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder="Ex.: Produção de desfiles" /></div>
+      <div className="cr-field"><label className="cr-label">Prioridade</label>
+        <select className="cr-select" value={form.level} onChange={(e) => set({ level: e.target.value })}>
+          {PLAN_LEVELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select></div>
+      <div className="cr-field"><label className="cr-label">Ideias e anotações</label>
+        <textarea className="cr-textarea" value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Por que esse caminho, contatos, referências…" /></div>
+      <div className="cr-field"><label className="cr-label">Próximos passos</label>
+        <textarea className="cr-textarea" value={form.nextSteps} onChange={(e) => set({ nextSteps: e.target.value })} placeholder="Um por linha" /></div>
+      <div className="cr-row" style={{ justifyContent: "flex-end", gap: 8 }}>
+        <button className="cr-btn" onClick={onClose}>Cancelar</button>
+        <button className="cr-btn primary" disabled={!form.title.trim()} onClick={() => onSave({ ...form, title: form.title.trim(), id: form.id || uid() })}><Check size={14} /> Salvar</button>
+      </div>
+    </Modal>
+  );
+}
+
+function OpportunityModal({ item, plans, defaultPlanId, onSave, onClose }) {
+  const [form, setForm] = useState(item || { title: "", planId: defaultPlanId || plans[0]?.id || "", type: "Vaga", org: "", deadline: "", status: "De olho", link: "", notes: "" });
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  return (
+    <Modal title={item ? "Editar oportunidade" : "Nova oportunidade"} onClose={onClose}>
+      <div className="cr-field"><label className="cr-label">Título</label>
+        <input className="cr-input" value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder="Ex.: Produtora de eventos pleno" /></div>
+      <div className="cr-row" style={{ flexWrap: "wrap" }}>
+        <div className="cr-field" style={{ flex: "1 1 160px" }}><label className="cr-label">Plano</label>
+          <select className="cr-select" value={form.planId} onChange={(e) => set({ planId: e.target.value })}>
+            {plans.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            <option value="">Sem plano</option>
+          </select></div>
+        <div className="cr-field" style={{ flex: "1 1 120px" }}><label className="cr-label">Tipo</label>
+          <select className="cr-select" value={form.type} onChange={(e) => set({ type: e.target.value })}>
+            {OPPORTUNITY_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select></div>
+      </div>
+      <div className="cr-field"><label className="cr-label">Empresa / órgão</label>
+        <input className="cr-input" value={form.org} onChange={(e) => set({ org: e.target.value })} /></div>
+      <div className="cr-row" style={{ flexWrap: "wrap" }}>
+        <div className="cr-field" style={{ flex: "1 1 150px" }}><label className="cr-label">Prazo / inscrições até</label>
+          <input type="date" className="cr-input" value={form.deadline} onChange={(e) => set({ deadline: e.target.value })} /></div>
+        <div className="cr-field" style={{ flex: "1 1 150px" }}><label className="cr-label">Status</label>
+          <select className="cr-select" value={form.status} onChange={(e) => set({ status: e.target.value })}>
+            {OPPORTUNITY_STATUSES.map((st) => <option key={st}>{st}</option>)}
+          </select></div>
+      </div>
+      <div className="cr-field"><label className="cr-label">Link (vaga, edital, busca salva)</label>
+        <input className="cr-input" value={form.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" /></div>
+      <div className="cr-field"><label className="cr-label">Notas</label>
+        <textarea className="cr-textarea" value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></div>
+      <div className="cr-row" style={{ justifyContent: "flex-end", gap: 8 }}>
+        <button className="cr-btn" onClick={onClose}>Cancelar</button>
+        <button className="cr-btn primary" disabled={!form.title.trim()} onClick={() => onSave({ ...form, title: form.title.trim(), id: form.id || uid() })}><Check size={14} /> Salvar</button>
+      </div>
+    </Modal>
+  );
+}
+
+function CareerPlans({ hub, save, onShowOpportunities }) {
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const savePlan = (plan) => { save({ plans: upsertById(hub.plans, plan) }); setEditing(null); };
+  return (
+    <div>
+      <div className="cr-row" style={{ justifyContent: "flex-end", marginBottom: 6 }}>
+        <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo plano</button>
+      </div>
+      {hub.plans.length === 0 && <p className="cr-empty">Nenhum plano ainda.</p>}
+      {PLAN_LEVELS.map(([level]) => {
+        const plans = hub.plans.filter((p) => (p.level || "b") === level);
+        if (!plans.length) return null;
+        return (
+          <div key={level}>
+            <SectionTitle title={PLAN_LEVEL_GROUP[level]} count={plans.length === 1 ? "1 plano" : `${plans.length} planos`} />
+            <div className="cr-career-plans">
+              {plans.map((p) => {
+                const opps = hub.opportunities.filter((o) => o.planId === p.id && o.status !== "Encerrada");
+                return (
+                  <div className={`cr-card cr-career-plan is-${level}`} key={p.id}>
+                    <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                      <div style={{ minWidth: 0 }}>
+                        <span className="cr-career-level">{PLAN_LEVEL_LABEL[level]}</span>
+                        <h3 className="cr-career-plan-title">{p.title}</h3>
+                      </div>
+                      <div className="cr-row" style={{ gap: 2, flexShrink: 0 }}>
+                        <button className="cr-btn ghost" aria-label="Editar plano" onClick={() => setEditing(p)}><Pencil size={14} /></button>
+                        <button className="cr-btn ghost danger" aria-label="Excluir plano" onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
+                      </div>
+                    </div>
+                    {p.notes && <p className="cr-career-text">{p.notes}</p>}
+                    {p.nextSteps && (
+                      <>
+                        <p className="cr-label" style={{ margin: "8px 0 4px" }}>Próximos passos</p>
+                        <ul className="cr-career-steps">{p.nextSteps.split("\n").filter((l) => l.trim()).map((l, i) => <li key={i}>{l.trim()}</li>)}</ul>
+                      </>
+                    )}
+                    {!p.notes && !p.nextSteps && <p className="cr-sub" style={{ margin: "6px 0 0" }}>Toque no lápis para anotar ideias e próximos passos.</p>}
+                    <button className="cr-btn" style={{ marginTop: 10 }} onClick={() => onShowOpportunities(p.id)}>
+                      <Target size={13} /> {opps.length === 1 ? "1 oportunidade" : `${opps.length} oportunidades`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      {editing && <PlanModal item={editing === "new" ? null : editing} onSave={savePlan} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <ConfirmModal title="Excluir plano?" message={`"${deleting.title}" sai da lista. As oportunidades ligadas a ele continuam, sem plano.`}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => { save({ plans: hub.plans.filter((p) => p.id !== deleting.id), opportunities: hub.opportunities.map((o) => (o.planId === deleting.id ? { ...o, planId: "" } : o)) }); setDeleting(null); }} />
+      )}
+    </div>
+  );
+}
+
+function CareerOpportunities({ hub, save, planFilter, setPlanFilter }) {
+  const today = useToday();
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const planName = (id) => hub.plans.find((p) => p.id === id)?.title || "Sem plano";
+  const list = sortOpportunities(hub.opportunities.filter((o) => !planFilter || o.planId === planFilter), today);
+  const saveOpp = (o) => { save({ opportunities: upsertById(hub.opportunities, o) }); setEditing(null); };
+  const setStatus = (o, status) => save({ opportunities: hub.opportunities.map((x) => (x.id === o.id ? { ...x, status } : x)) });
+  return (
+    <div>
+      <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+        <div className="cr-ward-chips" role="group" aria-label="Filtrar por plano">
+          <button type="button" className={`cr-ward-chip ${!planFilter ? "is-on" : ""}`} onClick={() => setPlanFilter("")}>Todas</button>
+          {hub.plans.map((p) => <button key={p.id} type="button" className={`cr-ward-chip ${planFilter === p.id ? "is-on" : ""}`} onClick={() => setPlanFilter(p.id)}>{p.title}</button>)}
+        </div>
+        <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Nova oportunidade</button>
+      </div>
+      {list.length === 0 && <p className="cr-empty">Nenhuma oportunidade aqui ainda.</p>}
+      {list.length > 0 && (
+        <div className="cr-card" style={{ padding: 0 }}>
+          {list.map((o) => {
+            const chip = deadlineChip(o.deadline, today, o.status);
+            return (
+              <div className={`cr-career-opp ${o.status === "Encerrada" ? "is-closed" : ""}`} key={o.id}>
+                <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+                  <div className="cr-career-opp-title">{o.title}</div>
+                  <div className="cr-sub" style={{ margin: "2px 0 0" }}>{[o.type, o.org, planName(o.planId)].filter(Boolean).join(" · ")}</div>
+                  {chip && <span className={`cr-career-deadline ${chip.tone}`}>{chip.text}</span>}
+                  {o.notes && <p className="cr-career-text" style={{ marginTop: 6 }}>{o.notes}</p>}
+                </div>
+                <div className="cr-row cr-career-opp-actions">
+                  <select className="cr-select" aria-label="Status" value={o.status} onChange={(e) => setStatus(o, e.target.value)}>
+                    {OPPORTUNITY_STATUSES.map((st) => <option key={st}>{st}</option>)}
+                  </select>
+                  {o.link && <button className="cr-btn" onClick={() => openExternalLink(o.link)}><ExternalLink size={13} /> Abrir</button>}
+                  <button className="cr-btn ghost" aria-label="Editar oportunidade" onClick={() => setEditing(o)}><Pencil size={14} /></button>
+                  <button className="cr-btn ghost danger" aria-label="Excluir oportunidade" onClick={() => setDeleting(o)}><Trash2 size={14} /></button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="cr-sub" style={{ marginTop: 10 }}>Concursos e buscas salvas vieram de uma pesquisa feita em 10/12/2026. Confirme datas e requisitos no edital ou no site oficial antes de se inscrever.</p>
+      {editing && <OpportunityModal item={editing === "new" ? null : editing} plans={hub.plans} defaultPlanId={planFilter} onSave={saveOpp} onClose={() => setEditing(null)} />}
+      {deleting && <ConfirmModal title="Excluir oportunidade?" message={`"${deleting.title}" sai da lista.`} onCancel={() => setDeleting(null)}
+        onConfirm={() => { save({ opportunities: hub.opportunities.filter((o) => o.id !== deleting.id) }); setDeleting(null); }} />}
+    </div>
+  );
+}
+
+function ChecklistProgressBar({ checklist }) {
+  const { done, total } = checklistProgress(checklist);
+  return (
+    <div className="cr-row" style={{ gap: 8 }}>
+      <div className="cr-progress-track" style={{ flex: 1 }}><div className="cr-progress-fill" style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
+      <span className="cr-sub" style={{ margin: 0, whiteSpace: "nowrap" }}>{done}/{total}</span>
+    </div>
+  );
+}
+
+function CareerChecklists({ hub, save }) {
+  const [openId, setOpenId] = useState(null);
+  const [editMode, setEditMode] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [drafts, setDrafts] = useState({});
+  const [closed, setClosed] = useState({});
+  const open = hub.checklists.find((c) => c.id === openId);
+  if (open) {
+    const { done } = checklistProgress(open);
+    return (
+      <div>
+        <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+          <button className="cr-btn" onClick={() => { setOpenId(null); setEditMode(false); }}><ChevronLeft size={14} /> Checklists</button>
+          <div className="cr-row" style={{ gap: 6 }}>
+            <button className={`cr-btn ${editMode ? "primary" : ""}`} onClick={() => setEditMode(!editMode)}><Pencil size={13} /> {editMode ? "Concluir edição" : "Editar itens"}</button>
+            <button className="cr-btn" disabled={!done} onClick={() => setConfirmReset(true)}><RotateCcw size={13} /> Desmarcar tudo</button>
+          </div>
+        </div>
+        <h2 className="cr-serif" style={{ margin: "14px 0 2px" }}>{open.name}</h2>
+        {open.description && <p className="cr-sub" style={{ marginTop: 0 }}>{open.description}</p>}
+        <div style={{ margin: "8px 0 16px" }}><ChecklistProgressBar checklist={open} /></div>
+        {open.sections.map((section) => {
+          const sDone = section.items.filter((i) => i.done).length;
+          const isClosed = closed[section.id];
+          return (
+            <div className="cr-card cr-checklist-section" key={section.id}>
+              <button type="button" className="cr-checklist-head" aria-expanded={!isClosed} onClick={() => setClosed({ ...closed, [section.id]: !isClosed })}>
+                <span>{section.title}</span>
+                <span className="cr-sub" style={{ margin: 0 }}>{sDone}/{section.items.length} {isClosed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</span>
+              </button>
+              {!isClosed && (
+                <>
+                  {section.items.map((item) => (
+                    <div className="cr-list-row" key={item.id}>
+                      <div className={`cr-checkbox ${item.done ? "checked" : ""}`} role="checkbox" aria-checked={item.done} tabIndex={0} aria-label={item.text}
+                        onClick={() => save(toggleChecklistItem(hub, open.id, item.id))}
+                        onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); save(toggleChecklistItem(hub, open.id, item.id)); } }}>
+                        {item.done && <Check size={13} />}
+                      </div>
+                      <span style={{ flex: 1, fontSize: 14, lineHeight: 1.4, textDecoration: item.done ? "line-through" : "none", color: item.done ? "var(--ink-soft)" : "var(--ink)" }}>{item.text}</span>
+                      {editMode && <button className="cr-btn ghost danger" aria-label={`Remover ${item.text}`} onClick={() => save(removeChecklistItem(hub, open.id, item.id))}><X size={14} /></button>}
+                    </div>
+                  ))}
+                  {editMode && (
+                    <div className="cr-row" style={{ gap: 6, marginTop: 8 }}>
+                      <input className="cr-input" placeholder="Novo item" value={drafts[section.id] || ""} aria-label={`Novo item em ${section.title}`}
+                        onChange={(e) => setDrafts({ ...drafts, [section.id]: e.target.value })}
+                        onKeyDown={(e) => { if (e.key === "Enter") { save(addChecklistItem(hub, open.id, section.id, drafts[section.id], uid())); setDrafts({ ...drafts, [section.id]: "" }); } }} />
+                      <button className="cr-btn primary" onClick={() => { save(addChecklistItem(hub, open.id, section.id, drafts[section.id], uid())); setDrafts({ ...drafts, [section.id]: "" }); }}><Plus size={14} /></button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+        {confirmReset && <ConfirmModal title="Desmarcar tudo?" message="Todos os itens deste checklist voltam a ficar sem marcar, para usar num novo evento." confirmLabel="Desmarcar"
+          onCancel={() => setConfirmReset(false)} onConfirm={() => { save(resetChecklist(hub, open.id)); setConfirmReset(false); }} />}
+      </div>
+    );
+  }
+  const card = (c) => (
+    <button type="button" className="cr-card cr-checklist-card" key={c.id} onClick={() => setOpenId(c.id)}>
+      <span className="cr-career-plan-title">{c.name}</span>
+      {c.description && <span className="cr-sub" style={{ margin: "2px 0 10px" }}>{c.description}</span>}
+      <ChecklistProgressBar checklist={c} />
+    </button>
+  );
+  const general = hub.checklists.filter((c) => c.group === "geral");
+  const specific = hub.checklists.filter((c) => c.group !== "geral");
+  return (
+    <div>
+      {general.length > 0 && <><SectionTitle title="Geral" /><div className="cr-checklist-grid">{general.map(card)}</div></>}
+      {specific.length > 0 && <><SectionTitle title="Específicos" /><div className="cr-checklist-grid">{specific.map(card)}</div></>}
+    </div>
+  );
+}
+
+function CareerDriveButton({ hub, save }) {
+  const [editing, setEditing] = useState(false);
+  const [link, setLink] = useState(hub.driveLink);
+  return (
+    <>
+      <div className="cr-row" style={{ gap: 4, margin: "6px 0 8px" }}>
+        <button type="button" className="cr-btn" style={{ padding: "6px 12px", fontSize: 13 }}
+          onClick={() => (hub.driveLink ? openExternalLink(hub.driveLink) : setEditing(true))} title="Abrir a pasta no Google Drive">
+          <HardDrive size={14} /> Currículo e certificados
+        </button>
+        {hub.driveLink && <button type="button" className="cr-btn ghost" aria-label="Trocar link da pasta" onClick={() => { setLink(hub.driveLink); setEditing(true); }}><Pencil size={13} /></button>}
+      </div>
+      {editing && (
+        <Modal size="small" title="Pasta do currículo e certificados" onClose={() => setEditing(false)}>
+          <p className="cr-sub" style={{ marginTop: 0 }}>Cole o link da pasta do Google Drive onde ficam seu currículo e certificados.</p>
+          <input className="cr-input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" autoFocus />
+          <div className="cr-row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+            <button className="cr-btn" onClick={() => setEditing(false)}>Cancelar</button>
+            <button className="cr-btn primary" disabled={!link.trim()} onClick={() => { save({ driveLink: link.trim() }); setEditing(false); }}><Check size={14} /> Salvar</button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+const CAREER_TABS = [["planos", "Planos"], ["oportunidades", "Oportunidades"], ["checklists", "Checklists de eventos"], ["registros", "Registros"]];
+
+function CareerView({ career, setCareer, careerHub, setCareerHub }) {
   const ctx = useContext(ListsContext);
   const [editing, setEditing] = useState(null);
   const save = (data) => { setCareer(upsertById(career, data)); };
   const remove = (id) => setCareer(career.filter((x) => x.id !== id));
+  const hub = useMemo(() => normalizeCareerHub(careerHub), [careerHub]);
+  const saveHub = (patch) => setCareerHub({ ...hub, ...patch });
+  const [section, setSectionState] = useState(() => { try { return localStorage.getItem("central:career-tab") || "planos"; } catch { return "planos"; } });
+  const setSection = (id) => { setSectionState(id); try { localStorage.setItem("central:career-tab", id); } catch { /* sem armazenamento local */ } };
+  const [planFilter, setPlanFilter] = useState("");
 
   return (
     <div>
-      <div className="cr-row" style={{ justifyContent: "space-between" }}>
-        <div><h1 className="cr-h1 cr-serif">Carreira</h1><p className="cr-sub">Candidaturas, cursos, reuniões e conquistas.</p></div>
-        <div className="cr-row">
-          <button className="cr-btn" onClick={() => ctx.openManager("careerType")}><SettingsIcon size={13} /> Gerenciar tipos</button>
-          <button className="cr-btn" onClick={() => ctx.openManager("careerStatus")}><SettingsIcon size={13} /> Gerenciar status</button>
-          <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo item</button>
+      <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="cr-h1 cr-serif">Carreira</h1>
+          <CareerDriveButton hub={hub} save={saveHub} />
+          <p className="cr-sub">Planos, oportunidades, checklists de eventos e seus registros.</p>
         </div>
+        {section === "registros" && (
+          <div className="cr-row" style={{ flexWrap: "wrap" }}>
+            <button className="cr-btn" onClick={() => ctx.openManager("careerType")}><SettingsIcon size={13} /> Gerenciar tipos</button>
+            <button className="cr-btn" onClick={() => ctx.openManager("careerStatus")}><SettingsIcon size={13} /> Gerenciar status</button>
+            <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo item</button>
+          </div>
+        )}
       </div>
-      {career.length === 0 && <p className="cr-empty">Nada registrado ainda.</p>}
-      {[...getList("careerType").map((t) => t.id), ...Array.from(new Set(career.map((c) => c.type).filter((t) => t && !getList("careerType").some((x) => x.id === t))))].map((typeId) => {
+      <div className="cr-tabbar" style={{ margin: "10px 0 16px", flexWrap: "wrap" }}>
+        {CAREER_TABS.map(([id, label]) => <button key={id} className={`cr-tabbtn ${section === id ? "active" : ""}`} onClick={() => setSection(id)}>{label}</button>)}
+      </div>
+      {section === "planos" && <CareerPlans hub={hub} save={saveHub} onShowOpportunities={(id) => { setPlanFilter(id); setSection("oportunidades"); }} />}
+      {section === "oportunidades" && <CareerOpportunities hub={hub} save={saveHub} planFilter={planFilter} setPlanFilter={setPlanFilter} />}
+      {section === "checklists" && <CareerChecklists hub={hub} save={saveHub} />}
+      {section === "registros" && career.length === 0 && <p className="cr-empty">Nada registrado ainda.</p>}
+      {section === "registros" && [...getList("careerType").map((t) => t.id), ...Array.from(new Set(career.map((c) => c.type).filter((t) => t && !getList("careerType").some((x) => x.id === t))))].map((typeId) => {
         const items = career.filter((c) => c.type === typeId);
         if (items.length === 0) return null;
         return (
@@ -13465,6 +13811,7 @@ export default function App({ onSignOut }) {
   const fitnessRef = useRef(fitness);
   const fitnessMediaRef = useRef(fitnessMedia);
   const [wardrobe, setWardrobeState] = useState(null);
+  const [careerHub, setCareerHubState] = useState(null);
   const wardrobeRef = useRef(null);
   const [wardrobePhotos, setWardrobePhotosState] = useState({});
   const wardrobePhotosRef = useRef({});
@@ -13487,7 +13834,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -13525,6 +13872,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(KEYS.fitness, null), null),
         withTimeout(storageGet(KEYS.fitnessMedia, null), null),
         withTimeout(storageGet(KEYS.wardrobe, null), null),
+        withTimeout(storageGet(KEYS.careerHub, null), null),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -13735,7 +14083,7 @@ export default function App({ onSignOut }) {
       setPagesState(pgs || []); setPlacesState(plc || []); setInvestmentsState(inv || []);
       setTasksState(finalTasks); setGoalsState(finalGoals); setHabitsState(finalHabits); setFinanceState(finalFinance);
       setNotesState(finalNotes); setAreasState(ar); setAppsState(finalApps); setSettingsState(finalSettings);
-      setStudyState(finalStudy); setCareerState(finalCareer); setRoutinesState(finalRoutines); setBeautyState(finalBeauty);
+      setStudyState(finalStudy); setCareerState(finalCareer); setCareerHubState(careerHubSaved); setRoutinesState(finalRoutines); setBeautyState(finalBeauty);
       setVisionState(finalVision); setJournalState(finalJournal); setShoppingState(finalShopping); setHouseState(finalHouse);
       setHobbiesState(finalHobbies); setSelfcareState(finalSelfcare);
       setAccountsState(acc); setCardsState(crd);
@@ -13800,6 +14148,7 @@ export default function App({ onSignOut }) {
     setSettings({ ...settings, pageOrder: placeAfter(order, "selfcare", ids), wardrobeNavPlaced: true });
   }, [loaded, settings, setSettings]);
   const setStudy = useCallback((v) => { setStudyState(v); return storageSet(KEYS.study, v); }, []);
+  const setCareerHub = useCallback((v) => { setCareerHubState(v); return v === null ? storageDelete(KEYS.careerHub) : storageSet(KEYS.careerHub, v); }, []);
   const setCareer = useCallback((v) => { setCareerState(v); return storageSet(KEYS.career, v); }, []);
   const setRoutines = useCallback((v) => { setRoutinesState(v); return storageSet(KEYS.routines, v); }, []);
   const setBeauty = useCallback((v) => { setBeautyState(v); return storageSet(KEYS.beauty, v); }, []);
@@ -14010,7 +14359,7 @@ export default function App({ onSignOut }) {
   const firstVisible = () => (middle[0] ? middle[0].id : "settings");
   const wipePageData = (id) => {
     const map = { notes: () => setNotes([]), goals: () => setGoals([]), habits: () => setHabits([]), finance: () => { setFinance([]); setInvestments([]); },
-      study: () => { setStudy([]); setStudyAreas([]); }, career: () => setCareer([]), beauty: () => { setBeauty([]); setPlaces([]); }, selfcare: () => setSelfcare([]),
+      study: () => { setStudy([]); setStudyAreas([]); }, career: () => { setCareer([]); setCareerHub(null); }, beauty: () => { setBeauty([]); setPlaces([]); }, selfcare: () => setSelfcare([]),
       hobbies: () => setHobbies([]), personaldev: () => setPersonaldev([]), shopping: () => setShopping([]), vision: () => setVision([]), apps: () => setApps([]),
       tasks: () => { setTasks([]); setRoutines([]); },
       wardrobe: () => { deleteWardrobePhotos(Object.keys(wardrobePhotosRef.current)); setWardrobe(emptyWardrobe()); } };
@@ -14158,7 +14507,7 @@ export default function App({ onSignOut }) {
         {tab === "habits" && <HabitsView habits={habits} setHabits={setHabits} areas={areas} />}
         {tab === "finance" && <FinanceView finance={finance} setFinance={setFinance} shopping={shopping} setShopping={setShopping} beauty={beauty} setBeauty={setBeauty} hobbies={hobbies} setHobbies={setHobbies} accounts={accounts} setAccounts={setAccounts} cards={cards} setCards={setCards} settings={settings} setSettings={setSettings} investments={investments} setInvestments={setInvestments} goTo={setTab} onOrigin={navigateToOrigin} originTarget={originTarget} clearOriginTarget={clearOriginTarget} />}
         {tab === "study" && <StudyView study={study} setStudy={setStudy} studyAreas={studyAreas} setStudyAreas={setStudyAreas} />}
-        {tab === "career" && <CareerView career={career} setCareer={setCareer} />}
+        {tab === "career" && <CareerView career={career} setCareer={setCareer} careerHub={careerHub} setCareerHub={setCareerHub} />}
         {tab === "beauty" && <BeautyView beauty={beauty} setBeauty={setBeauty} finance={finance} setFinance={setFinance} cards={cards} setCards={setCards} accounts={accounts}
           onOpenFinanceEntry={(entry) => navigateToOrigin({ type: "financeEdit", sourceId: entry.id })} places={places} setPlaces={setPlaces} settings={settings} setSettings={setSettings} originTarget={originTarget} clearOriginTarget={clearOriginTarget} />}
         {tab === "selfcare" && <SelfCareView selfcare={selfcare} setSelfcare={setSelfcare} />}
