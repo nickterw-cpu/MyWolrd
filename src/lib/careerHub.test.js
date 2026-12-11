@@ -380,3 +380,24 @@ describe("v6: comunicação visual (tudo o que o participante vê)", () => {
     expect(t).toMatch(/backdrop/i);
   });
 });
+
+describe("v7: peças e estruturas do local", () => {
+  const geral = () => defaultCareerHub().checklists.find((c) => c.id === "geral");
+  it("o geral tem a seção 6.6 logo depois da 6.5 com cada peça pedida", () => {
+    const titles = geral().sections.map((s) => s.title);
+    const i = titles.indexOf("6.6 Peças e estruturas do local");
+    expect(i).toBe(titles.indexOf("6.5 Comunicação visual: tudo o que o participante vê") + 1);
+    const t = geral().sections[i].items.map((x) => x.text).join("\n");
+    for (const w of [/ficha de palco/i, /pórtico/i, /fachada/i, /totens e placas direcionais/i, /balcão de credenciamento/i, /cenografia de palco/i, /banners/i, /adesivos de piso e parede/i, /testeira/i, /pulseira/i, /certificado de participação/i]) expect(t).toMatch(w);
+  });
+  it("no filtro online só fica o certificado", () => {
+    const s = filterChecklistByFormat(geral(), "online").sections.find((x) => x.title.startsWith("6.6"));
+    expect(s.items.map((x) => x.text).join("\n")).toMatch(/certificado/i);
+    expect(s.items.map((x) => x.text).join("\n")).not.toMatch(/pulseira|pórtico/i);
+  });
+  it("a Omie ganha ficha de palco e testeira", () => {
+    const t = defaultCareerHub().checklists.find((c) => c.id === "almier").sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
+    expect(t).toMatch(/ficha de palco/i);
+    expect(t).toMatch(/testeira/i);
+  });
+});

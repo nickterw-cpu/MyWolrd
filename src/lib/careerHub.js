@@ -31,6 +31,8 @@ const nsec3 = (title, items) => nsec(title, items, 3);
 const n5 = (text) => n(text, 5);
 // Versão 6 (comunicação visual: tudo o que o participante vê).
 const n6 = (text) => n(text, 6);
+// Versão 7 (peças e estruturas do local).
+const n7 = (text) => n(text, 7);
 
 const GERAL = [
   sec("1. Briefing e definição", [
@@ -219,6 +221,18 @@ const GERAL = [
     "Certificado, e-mails e página do evento com a mesma identidade",
     P("Conferir no local, antes de abrir, cada peça instalada (posição, leitura de longe, luz, erros)"),
   ], 6),
+  nsec("6.6 Peças e estruturas do local", [
+    P("Ficha de palco de cada palestrante / atração: ordem e horário de entrada, microfone, PPT ou vídeo, posição no palco, entradas e saídas"),
+    P("Pórtico de entrada / fachada com a marca do evento"),
+    P("Totens e placas direcionais (entrada, credenciamento, salas, banheiros, alimentação e saídas), conferindo o caminho completo"),
+    P("Balcão de credenciamento: arte, divisão das filas (por letra, VIP, imprensa) e materiais do balcão"),
+    P("Cenografia de palco: projeto aprovado, medidas do LED / telão e aplicação da marca"),
+    P("Banners: quantidade, medidas e lugar de cada um"),
+    P("Adesivos de piso e parede (caminhos, marcação de fila, área de fotos)"),
+    P("Testeira dos estandes: nome de cada expositor padronizado e com a grafia conferida"),
+    P("Pulseira de acesso por tipo de público (participante, VIP, staff, imprensa): cor e quantidade"),
+    A("Certificado de participação: arte, texto, carga horária, quem recebe e como vai ser enviado"),
+  ], 7),
   sec("7. Semana do evento", [
     "Confirmações finais (fornecedores, horários, lista de convidados e VIPs)",
     n("Confirmar horário de chegada de atrações e palestrantes"),
@@ -373,6 +387,8 @@ const ALMIER = [
     n6("Template de PPT Omie para os palestrantes e revisão dos PPTs recebidos antes do evento"),
     n6("Slides de abertura, intervalo e encerramento e tarjas com nome dos palestrantes"),
     P(n6("Backdrop / painel de fotos, crachás, placas e telas do stand com o KV do evento")),
+    P(n7("Ficha de palco dos palestrantes (ordem, horário, microfone, PPT ou vídeo, entradas e saídas)")),
+    P(n7("Testeira do estande e pórtico / fachada com o KV, com a grafia conferida")),
   ]),
   P(nsec3("Logística (CLI)", [
     "Identificar o prazo mínimo (SLA): 25 dias para evento do calendário oficial, 20 dias se tiver manuseio ou montagem de kits, 15 dias para volumes prontos",
@@ -703,7 +719,7 @@ function mergeNewTemplateItems(saved, template, fromVersion) {
   return { ...saved, sections };
 }
 
-export const TEMPLATES_VERSION = 6;
+export const TEMPLATES_VERSION = 7;
 
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();
