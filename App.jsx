@@ -15,6 +15,7 @@ import {
   OPPORTUNITY_STATUSES, OPPORTUNITY_TYPES, PLAN_LEVELS, addChecklistItem, checklistProgress, daysUntil, normalizeCareerHub, removeChecklistItem,
   resetChecklist, sortOpportunities, toggleChecklistItem, EVENT_FORMATS, checklistMatchesFormat, filterChecklistByFormat, checklistsForExport,
 } from "./src/lib/careerHub.js";
+import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceTitle, referencedPhotoIds, removeLook, removePiece,
@@ -44,7 +45,8 @@ import {
   GraduationCap, Briefcase, Sparkle, Image as ImageIcon, BookHeart, SearchCheck, Compass,
   HardDrive, Brain, Mail, FileText, BookOpen, ShoppingBag, ShoppingCart, Heart, Bot, Palette, ListChecks,
   Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell,
-  Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter, FileSpreadsheet
+  Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter, FileSpreadsheet,
+  MessageCircle, Megaphone, Globe, Users, Handshake, Newspaper, Building2, Monitor, Gift, MapPin, Route, Lightbulb
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -1691,6 +1693,71 @@ const GlobalStyle = () => (
     .cr-career-level { font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); }
     .cr-career-plan-title { font-family: inherit; font-size: 16px; font-weight: 600; margin: 2px 0 0; overflow-wrap: anywhere; display: block; }
     .cr-comms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
+    /* Régua de comunicação */
+    .cr-rg-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: #EFE8DE; }
+    .cr-rg-seg button { border: 0; background: transparent; border-radius: 999px; padding: 7px 14px; min-height: 36px; font: inherit; font-size: 13px; color: var(--ink-soft); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .cr-rg-seg button.is-on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px rgb(33 29 26 / 10%); }
+    .cr-rg-seg:not(.is-tabs) { flex-wrap: nowrap; }
+    .cr-rg-seg.is-tabs { margin-bottom: 16px; border-radius: 14px; }
+    @media (max-width: 560px) {
+      .cr-rg-options.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cr-rg-options.is-compact .cr-rg-option:not(.is-on) .cr-rg-option-hint { display: none; }
+      .cr-rg-options.is-compact .cr-rg-option.is-on { grid-column: 1 / -1; }
+    }
+    .cr-rg-seg.is-tabs button { border-radius: 10px; }
+    .cr-rg-hero { text-align: center; display: grid; justify-items: center; gap: 4px; padding: 28px 20px; }
+    .cr-rg-hero > svg { color: var(--clay); }
+    .cr-rg-hero h2 { margin: 6px 0 0; font-size: 22px; }
+    .cr-rg-hero-steps { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; width: 100%; text-align: left; }
+    .cr-rg-hero-steps li { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #FFFDF9; font-size: 12.5px; color: var(--ink-soft); line-height: 1.45; }
+    .cr-rg-hero-steps li .cr-rg-step-num { grid-row: span 2; }
+    .cr-rg-hero-steps li strong { color: var(--ink); font-size: 13.5px; }
+    .cr-rg-step-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #F7E9E4; color: var(--clay); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+    .cr-rg-progress { height: 6px; border-radius: 999px; background: #EFE8DE; overflow: hidden; margin: 14px 0 10px; }
+    .cr-rg-progress > div { height: 100%; border-radius: 999px; background: var(--clay); transition: width 0.3s; }
+    .cr-rg-event { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-end; }
+    .cr-rg-steps { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: thin; }
+    .cr-rg-step { flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px 6px 6px; min-height: 36px; font: inherit; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+    .cr-rg-step.is-active { border-color: var(--clay); color: var(--ink); font-weight: 600; }
+    .cr-rg-step.is-done .cr-rg-step-num { background: #E3EBDF; color: #4F6B49; }
+    .cr-rg-body { padding: 18px; }
+    .cr-rg-tip { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 14px; }
+    .cr-rg-tip > svg { color: #B4781F; flex-shrink: 0; margin-top: 2px; }
+    .cr-rg-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; margin-bottom: 14px; }
+    .cr-rg-option { display: grid; gap: 3px; text-align: left; border: 1px solid var(--line); background: #FFFDF9; border-radius: 12px; padding: 10px 12px; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+    .cr-rg-option.is-on { border-color: var(--clay); background: #F7E9E4; }
+    .cr-rg-option-title { font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px; }
+    .cr-rg-option-hint { font-size: 12px; color: var(--ink-soft); line-height: 1.4; overflow-wrap: anywhere; }
+    .cr-rg-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 12px; }
+    .cr-rg-details { margin-bottom: 14px; font-size: 13px; }
+    .cr-rg-details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+    .cr-rg-details ul, .cr-rg-tips { margin: 6px 0 0; padding-left: 20px; line-height: 1.55; font-size: 13.5px; }
+    .cr-rg-channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+    .cr-rg-channel { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #FFFDF9; min-width: 0; }
+    .cr-rg-channels.is-guide .cr-rg-channel { background: var(--card); }
+    .cr-rg-channel.is-on { border-color: var(--clay); box-shadow: inset 0 0 0 1px var(--clay); }
+    .cr-rg-channel-head { display: flex; gap: 10px; align-items: flex-start; }
+    .cr-rg-channel-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #F7E9E4; color: var(--clay); flex-shrink: 0; }
+    .cr-rg-channel-name { margin: 0; font-weight: 700; font-size: 14.5px; }
+    .cr-rg-channel-what { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.45; overflow-wrap: anywhere; }
+    .cr-rg-channel-match { margin: 8px 0 0; font-size: 12px; font-weight: 600; color: #4F6B49; }
+    .cr-rg-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+    .cr-rg-chips .cr-chip { font-size: 11.5px; }
+    .cr-rg-more { border: 0; background: none; padding: 6px 0 0; font: inherit; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; min-height: 28px; }
+    .cr-rg-channel-facts { margin: 8px 0 0; display: grid; gap: 4px; font-size: 12.5px; line-height: 1.45; }
+    .cr-rg-channel-facts div { display: grid; grid-template-columns: 70px 1fr; gap: 6px; }
+    .cr-rg-channel-facts dt { font-weight: 700; color: var(--ink-soft); }
+    .cr-rg-channel-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .cr-rg-phase { margin-bottom: 12px; }
+    .cr-rg-phase-title { margin: 6px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--clay); }
+    .cr-rg-touch { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+    .cr-rg-when { flex-shrink: 0; min-width: 52px; text-align: center; padding: 6px 8px; border-radius: 8px; background: #EFE8DE; font-size: 12.5px; font-weight: 700; }
+    .cr-rg-touch-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
+    .cr-rg-add { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px dashed var(--line); }
+    .cr-rg-add .cr-input { width: auto; min-width: 0; }
+    .cr-rg-plan { display: flex; flex-direction: column; }
+    .cr-rg-plan > .cr-btn:last-child { align-self: flex-start; margin-top: auto; }
+    .cr-rg-guide-top { margin-bottom: 12px; }
     .cr-comms-topic { min-width: 0; }
     .cr-comms-notes { list-style: none; margin: 6px 0 0; padding: 0; }
     .cr-comms-notes li { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
@@ -7112,7 +7179,7 @@ function CommsTopicModal({ item, onSave, onClose }) {
   );
 }
 
-function CareerComms({ hub, save }) {
+function CommsNotebook({ hub, save }) {
   const guide = hub.commsGuide;
   const [editing, setEditing] = useState(null); // "new" | tópico
   const [deleting, setDeleting] = useState(null);
@@ -7132,7 +7199,7 @@ function CareerComms({ hub, save }) {
     .filter((t) => !q || t.hits.length);
   return (
     <div>
-      <p className="cr-sub" style={{ marginTop: 0 }}>Seu caderno do que você sabe sobre comunicação de eventos. Anote aqui para não perder.</p>
+      <p className="cr-sub" style={{ marginTop: 0 }}>O que você sabe sobre comunicação de eventos. Anote aqui para não perder.</p>
       <div className="cr-row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
         <input className="cr-input" style={{ flex: "1 1 200px", width: "auto" }} placeholder="Buscar nas anotações" aria-label="Buscar nas anotações" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo tópico</button>
@@ -7178,6 +7245,346 @@ function CareerComms({ hub, save }) {
         <ConfirmModal title="Apagar anotação?" message={`"${deletingNote.topic.notes[deletingNote.index]}"`}
           onCancel={() => setDeletingNote(null)} onConfirm={() => { removeNote(deletingNote.topic, deletingNote.index); setDeletingNote(null); }} />
       )}
+    </div>
+  );
+}
+
+// ---------- Comunicação de eventos: réguas (passo a passo), guia de canais e caderno
+const CHANNEL_ICONS = { mail: Mail, message: MessageCircle, bell: Bell, camera: Camera, briefcase: Briefcase, megaphone: Megaphone, globe: Globe, file: FileText, users: Users, handshake: Handshake, star: Star, news: Newspaper, building: Building2, monitor: Monitor, gift: Gift, map: MapPin };
+const channelById = (id) => CHANNELS.find((c) => c.id === id);
+const STEP_INFO = {
+  mensagem: { title: "Objetivo e mensagem central", text: "Por que esse evento existe e o que a pessoa ganha indo. Uma frase que caiba num post e que todas as peças repitam." },
+  publico: { title: "Público", text: "Para quem você está falando. Cada público pede um canal e um tom diferentes." },
+  tom: { title: "Tom de voz", text: "O jeito de falar: escolha 1 ou 2. O tom pode variar por canal (WhatsApp mais próximo, imprensa mais institucional)." },
+  canais: { title: "Canais", text: "Onde a mensagem vai aparecer. Comece pelo público: onde ele já está e de onde aceita receber mensagens." },
+  regua: { title: "Régua (cronograma)", text: "O que sai, em que dia e por qual canal: antes, durante e depois do evento." },
+  metricas: { title: "Métricas", text: "Como você vai saber se funcionou. Defina antes, para medir certo depois." },
+};
+const CHANNEL_TIPS = [
+  "Comece pelo público: onde ele já está e de onde aceita receber mensagens.",
+  "Base própria primeiro (e-mail, WhatsApp, produto, comercial); mídia paga e parceiros servem para alcançar gente nova.",
+  "Quanto mais perto da data, mais direto o canal (WhatsApp, SMS) e mais curta a mensagem.",
+  "Convite pessoal (comercial, convite físico) para VIPs e clientes estratégicos.",
+  "Cada canal com um papel: não repita a mesma mensagem em todos ao mesmo tempo.",
+  "Sempre com link UTM, para saber qual canal trouxe resultado.",
+];
+const PHASES = [["antes", "Antes do evento"], ["durante", "Durante"], ["depois", "Depois"]];
+const TOUCH_STATUS_STYLE = { "a fazer": undefined, pronta: { background: "#FBEBD4", color: "#96631C" }, enviada: { background: "#E3EBDF", color: "#4F6B49" } };
+
+function ChannelIcon({ channel, size = 16 }) {
+  const Icon = CHANNEL_ICONS[channel?.icon] || Megaphone;
+  return <Icon size={size} aria-hidden="true" />;
+}
+
+function OptionCards({ options, value, onChange, multiple = false, label, compact = false }) {
+  const selected = multiple ? value || [] : value ? [value] : [];
+  return (
+    <div className={`cr-rg-options ${compact ? "is-compact" : ""}`} role="group" aria-label={label}>
+      {options.map((o) => {
+        const on = selected.includes(o.id);
+        return (
+          <button key={o.id} type="button" className={`cr-rg-option ${on ? "is-on" : ""}`} aria-pressed={on}
+            onClick={() => onChange(multiple ? toggleInList(selected, o.id) : on ? "" : o.id)}>
+            <span className="cr-rg-option-title">{on && <Check size={13} aria-hidden="true" />} {o.label}</span>
+            {o.hint && <span className="cr-rg-option-hint">{o.hint}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ChannelCard({ channel, matches, selected, onToggle, compact = false }) {
+  const [open, setOpen] = useState(!compact);
+  return (
+    <div className={`cr-rg-channel ${selected ? "is-on" : ""}`}>
+      <div className="cr-rg-channel-head">
+        <span className="cr-rg-channel-icon"><ChannelIcon channel={channel} /></span>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <p className="cr-rg-channel-name">{channel.name}</p>
+          <p className="cr-rg-channel-what">{channel.what}</p>
+        </div>
+        {onToggle && (
+          <button type="button" className={`cr-btn ${selected ? "primary" : ""}`} style={{ flexShrink: 0 }} aria-pressed={selected} aria-label={`${selected ? "Tirar" : "Usar"} ${channel.name}`} onClick={onToggle}>
+            {selected ? <><Check size={13} /> Escolhido</> : <><Plus size={13} /> Usar</>}
+          </button>
+        )}
+      </div>
+      {matches?.length > 0 && <p className="cr-rg-channel-match">Indicado para: {matches.map((a) => a.label).join(", ")}</p>}
+      {!matches?.length && <div className="cr-rg-chips">
+        {channel.bestFor.map((id) => <span key={id} className="cr-chip">{AUDIENCES.find((a) => a.id === id)?.label}</span>)}
+      </div>}
+      {compact && <button type="button" className="cr-rg-more" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "menos detalhes" : "quando usar, prós e cuidados"}</button>}
+      {open && (
+        <dl className="cr-rg-channel-facts">
+          <div><dt>Quando</dt><dd>{channel.when}</dd></div>
+          <div><dt>Prós</dt><dd>{channel.pros}</dd></div>
+          <div><dt>Cuidados</dt><dd>{channel.cautions}</dd></div>
+        </dl>
+      )}
+    </div>
+  );
+}
+
+function CommsTip({ children }) {
+  return <div className="cr-rule-box cr-rg-tip"><Lightbulb size={15} aria-hidden="true" /><div>{children}</div></div>;
+}
+
+function CommsPlanEditor({ plan, onChange, onClose }) {
+  const [step, setStep] = useState(0);
+  const [confirmSuggest, setConfirmSuggest] = useState(false);
+  const [newTouch, setNewTouch] = useState({ when: "", title: "", channel: "" });
+  const set = (patch) => onChange({ ...plan, ...patch });
+  const progress = planProgress(plan);
+  const current = PLAN_STEPS[step];
+  const info = STEP_INFO[current.id];
+  const recs = recommendChannels(plan.audiences);
+  const toggleChannel = (id) => set({ channels: toggleInList(plan.channels, id) });
+  const applySuggestion = () => set({ touchpoints: suggestRegua({ porte: plan.porte, days: plan.days, channels: plan.channels }, { newId: uid }) });
+  const updateTouch = (id, patch) => set({ touchpoints: plan.touchpoints.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+  const addTouch = () => {
+    if (!newTouch.title.trim() || !newTouch.when.trim()) return;
+    set({ touchpoints: sortTouchpoints([...plan.touchpoints, { id: uid(), when: newTouch.when.trim(), title: newTouch.title.trim(), channel: newTouch.channel || plan.channels[0] || "email", audience: "", status: "a fazer", notes: "" }]) });
+    setNewTouch({ when: "", title: "", channel: newTouch.channel });
+  };
+  const channelOptions = [...plan.channels, ...CHANNELS.map((c) => c.id).filter((id) => !plan.channels.includes(id))];
+  return (
+    <Modal title={plan.name || "Nova régua"} onClose={onClose}>
+      <div className="cr-card cr-rg-event">
+        <div className="cr-field" style={{ flex: "2 1 220px" }}><label className="cr-label">Evento</label>
+          <input className="cr-input" aria-label="Evento" value={plan.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ex.: Feira de Contabilidade 2027" /></div>
+        <div className="cr-field" style={{ flex: "1 1 140px" }}><label className="cr-label">Data</label>
+          <input className="cr-input" aria-label="Data do evento" type="date" value={plan.date} onChange={(e) => set({ date: e.target.value })} /></div>
+        <div className="cr-field" style={{ flex: "1 1 240px" }}><label className="cr-label">Porte</label>
+          <div className="cr-rg-seg" role="group" aria-label="Porte do evento">
+            {PORTES.map(([id, label]) => <button key={id} type="button" className={plan.porte === id ? "is-on" : ""} aria-pressed={plan.porte === id} onClick={() => set({ porte: id })}>{label}</button>)}
+          </div></div>
+        <div className="cr-field" style={{ flex: "0 1 110px" }}><label className="cr-label">Dias</label>
+          <input className="cr-input" aria-label="Dias" type="number" min="1" max="10" value={plan.days} onChange={(e) => set({ days: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })} /></div>
+      </div>
+
+      <div className="cr-rg-progress"><div style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
+      <div className="cr-rg-steps" role="tablist" aria-label="Passos da régua">
+        {progress.steps.map((s, i) => (
+          <button key={s.id} type="button" role="tab" aria-selected={i === step} className={`cr-rg-step ${i === step ? "is-active" : ""} ${s.done ? "is-done" : ""}`} onClick={() => setStep(i)}>
+            <span className="cr-rg-step-num">{s.done ? <Check size={12} /> : i + 1}</span>{s.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="cr-card cr-rg-body">
+        <p className="cr-label" style={{ margin: 0 }}>Passo {step + 1} de {PLAN_STEPS.length}</p>
+        <h2 className="cr-serif" style={{ margin: "2px 0 8px", fontSize: 22 }}>{info.title}</h2>
+        <CommsTip>{info.text}</CommsTip>
+
+        {current.id === "mensagem" && (
+          <>
+            <p className="cr-ward-label">Objetivo principal</p>
+            <OptionCards compact label="Objetivo principal" options={OBJECTIVES} value={plan.objective} onChange={(objective) => set({ objective })} />
+            <div className="cr-field"><label className="cr-ward-label">Mensagem central</label>
+              <textarea className="cr-textarea" aria-label="Mensagem central" value={plan.message} onChange={(e) => set({ message: e.target.value })} placeholder="Ex.: Em 2 dias, tudo o que o contador precisa saber para 2027." /></div>
+            <div className="cr-field"><label className="cr-ward-label">Por que ir? (a promessa)</label>
+              <input className="cr-input" aria-label="Por que ir" value={plan.promise} onChange={(e) => set({ promise: e.target.value })} placeholder="Ex.: conteúdo prático, networking e novidades em primeira mão" /></div>
+            <div className="cr-field"><label className="cr-ward-label">Chamada para ação (CTA)</label>
+              <input className="cr-input" aria-label="Chamada para ação" value={plan.cta} onChange={(e) => set({ cta: e.target.value })} placeholder="Ex.: Garanta sua vaga" /></div>
+          </>
+        )}
+
+        {current.id === "publico" && (
+          <>
+            <p className="cr-ward-label">Para quem é (pode escolher vários)</p>
+            <WardrobeChips label="Públicos" multiple options={AUDIENCES.map((a) => a.label)} value={plan.audiences.map((id) => AUDIENCES.find((a) => a.id === id)?.label).filter(Boolean)}
+              onChange={(labels) => set({ audiences: AUDIENCES.filter((a) => labels.includes(a.label)).map((a) => a.id) })} />
+            <div className="cr-field" style={{ marginTop: 12 }}><label className="cr-ward-label">Quem é esse público?</label>
+              <textarea className="cr-textarea" aria-label="Quem é esse público" value={plan.audienceNotes} onChange={(e) => set({ audienceNotes: e.target.value })} placeholder="Cargo, o que valoriza, dores, o que faria a pessoa ir" /></div>
+          </>
+        )}
+
+        {current.id === "tom" && (
+          <>
+            <OptionCards label="Tom de voz" multiple options={TONES} value={plan.tones} onChange={(tones) => set({ tones })} />
+            <div className="cr-rg-two">
+              <div className="cr-field"><label className="cr-ward-label">Palavras e expressões que usamos</label>
+                <textarea className="cr-textarea" aria-label="Palavras que usamos" value={plan.wordsUse} onChange={(e) => set({ wordsUse: e.target.value })} /></div>
+              <div className="cr-field"><label className="cr-ward-label">Palavras que evitamos</label>
+                <textarea className="cr-textarea" aria-label="Palavras que evitamos" value={plan.wordsAvoid} onChange={(e) => set({ wordsAvoid: e.target.value })} /></div>
+            </div>
+          </>
+        )}
+
+        {current.id === "canais" && (
+          <>
+            <details className="cr-rg-details"><summary>Como escolher o melhor canal</summary><ul>{CHANNEL_TIPS.map((t) => <li key={t}>{t}</li>)}</ul></details>
+            <p className="cr-ward-label">Recomendados para o seu público</p>
+            {recs.length === 0 && <p className="cr-sub" style={{ marginTop: 0 }}>Escolha o público no passo 2 para ver as recomendações.</p>}
+            <div className="cr-rg-channels">
+              {recs.map(({ channel, matches }) => <ChannelCard key={channel.id} compact channel={channel} matches={matches} selected={plan.channels.includes(channel.id)} onToggle={() => toggleChannel(channel.id)} />)}
+            </div>
+            {recs.length < CHANNELS.length && <p className="cr-ward-label" style={{ marginTop: 16 }}>{recs.length ? "Outros canais" : "Todos os canais"}</p>}
+            <div className="cr-rg-channels">
+              {CHANNELS.filter((c) => !recs.some((r) => r.channel.id === c.id)).map((c) => <ChannelCard key={c.id} compact channel={c} selected={plan.channels.includes(c.id)} onToggle={() => toggleChannel(c.id)} />)}
+            </div>
+          </>
+        )}
+
+        {current.id === "regua" && (
+          <>
+            <div className="cr-row" style={{ flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+              <button type="button" className="cr-btn primary" onClick={() => (plan.touchpoints.length ? setConfirmSuggest(true) : applySuggestion())}><Sparkles size={14} /> Sugerir régua</button>
+              <span className="cr-sub" style={{ margin: 0, fontSize: 12.5 }}>Monta pelo porte ({PORTES.find(([id]) => id === plan.porte)?.[1].toLowerCase()}), pelos dias e pelos canais escolhidos. Depois é só ajustar.</span>
+            </div>
+            {plan.touchpoints.length === 0 && <p className="cr-empty">Nenhuma peça ainda. Toque em "Sugerir régua" ou adicione abaixo.</p>}
+            {PHASES.map(([phase, label]) => {
+              const list = sortTouchpoints(plan.touchpoints).filter((t) => phaseOf(t.when) === phase);
+              if (!list.length) return null;
+              return (
+                <div key={phase} className="cr-rg-phase">
+                  <p className="cr-rg-phase-title">{label}</p>
+                  {list.map((t) => (
+                    <div key={t.id} className="cr-rg-touch">
+                      <span className="cr-rg-when">{t.when}</span>
+                      <div className="cr-rg-touch-main">
+                        <input className="cr-input" aria-label="Peça" value={t.title} onChange={(e) => updateTouch(t.id, { title: e.target.value })} />
+                        <div className="cr-row" style={{ gap: 6, flexWrap: "wrap" }}>
+                          <select className="cr-select" aria-label="Canal" value={t.channel} onChange={(e) => updateTouch(t.id, { channel: e.target.value })} style={{ flex: "1 1 160px", width: "auto" }}>
+                            {channelOptions.map((id) => <option key={id} value={id}>{channelById(id)?.name || id}</option>)}
+                          </select>
+                          <button type="button" className="cr-chip cr-chip-btn" style={TOUCH_STATUS_STYLE[t.status]} title="Toque para mudar o status"
+                            onClick={() => updateTouch(t.id, { status: TOUCHPOINT_STATUSES[(TOUCHPOINT_STATUSES.indexOf(t.status) + 1) % TOUCHPOINT_STATUSES.length] })}>{t.status}</button>
+                          <button type="button" className="cr-btn ghost danger" aria-label="Tirar peça da régua" onClick={() => set({ touchpoints: plan.touchpoints.filter((x) => x.id !== t.id) })}><Trash2 size={14} /></button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+            <div className="cr-rg-add">
+              <input className="cr-input" style={{ flex: "0 1 110px" }} aria-label="Quando" placeholder="D-7, Dia 1, D+1" value={newTouch.when} onChange={(e) => setNewTouch({ ...newTouch, when: e.target.value })} />
+              <input className="cr-input" style={{ flex: "2 1 200px" }} aria-label="Nova peça" placeholder="Peça (ex.: Lembrete do sorteio)" value={newTouch.title} onChange={(e) => setNewTouch({ ...newTouch, title: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") addTouch(); }} />
+              <select className="cr-select" style={{ flex: "1 1 150px", width: "auto" }} aria-label="Canal da nova peça" value={newTouch.channel} onChange={(e) => setNewTouch({ ...newTouch, channel: e.target.value })}>
+                <option value="">Canal…</option>
+                {channelOptions.map((id) => <option key={id} value={id}>{channelById(id)?.name || id}</option>)}
+              </select>
+              <button type="button" className="cr-btn" disabled={!newTouch.title.trim() || !newTouch.when.trim()} onClick={addTouch}><Plus size={14} /> Adicionar</button>
+            </div>
+          </>
+        )}
+
+        {current.id === "metricas" && (
+          <>
+            <OptionCards label="Métricas" multiple options={KPIS} value={plan.kpis} onChange={(kpis) => set({ kpis })} />
+            <div className="cr-field" style={{ marginTop: 12 }}><label className="cr-ward-label">Metas</label>
+              <textarea className="cr-textarea" aria-label="Metas" value={plan.goals} onChange={(e) => set({ goals: e.target.value })} placeholder="Ex.: 300 inscritos, 60% de presença, 40% de abertura no e-mail" /></div>
+          </>
+        )}
+
+        <div className="cr-row" style={{ justifyContent: "space-between", marginTop: 18 }}>
+          <button type="button" className="cr-btn" disabled={step === 0} onClick={() => setStep(step - 1)}><ChevronLeft size={14} /> Anterior</button>
+          {step < PLAN_STEPS.length - 1
+            ? <button type="button" className="cr-btn primary" onClick={() => setStep(step + 1)}>Próximo <ChevronRight size={14} /></button>
+            : <button type="button" className="cr-btn primary" onClick={onClose}><Check size={14} /> Concluir</button>}
+        </div>
+      </div>
+      {confirmSuggest && <ConfirmModal title="Trocar a régua pela sugestão?" message="As peças que você já colocou saem e entra a régua sugerida."
+        confirmLabel="Trocar" onCancel={() => setConfirmSuggest(false)} onConfirm={() => { applySuggestion(); setConfirmSuggest(false); }} />}
+    </Modal>
+  );
+}
+
+function CommsPlans({ hub, save }) {
+  const plans = hub.commsPlans;
+  const [openId, setOpenId] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const open = plans.find((p) => p.id === openId) || null;
+  const create = () => { const plan = newCommsPlan({ id: uid() }); save({ commsPlans: [plan, ...plans] }); setOpenId(plan.id); };
+  const update = (plan) => save({ commsPlans: plans.map((p) => (p.id === plan.id ? plan : p)) });
+  return (
+    <div>
+      {plans.length === 0 ? (
+        <div className="cr-card cr-rg-hero">
+          <Route size={26} aria-hidden="true" />
+          <h2 className="cr-serif">Monte a régua de comunicação de cada evento</h2>
+          <p className="cr-sub">Um passo a passo para decidir o que comunicar, para quem, como e quando.</p>
+          <ol className="cr-rg-hero-steps">
+            {PLAN_STEPS.map((s, i) => <li key={s.id}><span className="cr-rg-step-num">{i + 1}</span><strong>{STEP_INFO[s.id].title}</strong><span>{STEP_INFO[s.id].text}</span></li>)}
+          </ol>
+          <button type="button" className="cr-btn primary" onClick={create}><Plus size={14} /> Criar minha primeira régua</button>
+        </div>
+      ) : (
+        <>
+          <div className="cr-row" style={{ justifyContent: "flex-end", marginBottom: 10 }}>
+            <button type="button" className="cr-btn primary" onClick={create}><Plus size={14} /> Nova régua</button>
+          </div>
+          <div className="cr-comms-grid">
+            {plans.map((p) => {
+              const pr = planProgress(p);
+              return (
+                <div key={p.id} className="cr-card cr-rg-plan">
+                  <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                    <div style={{ minWidth: 0 }}>
+                      <h3 className="cr-career-plan-title" style={{ marginTop: 0 }}>{p.name || "Régua sem nome"}</h3>
+                      <div className="cr-rg-chips">
+                        {p.date && <span className="cr-chip">{fmtDateBR(p.date)}</span>}
+                        <span className="cr-chip">Porte {PORTES.find(([id]) => id === p.porte)?.[1].toLowerCase()}</span>
+                        {p.days > 1 && <span className="cr-chip">{p.days} dias</span>}
+                        {p.touchpoints.length > 0 && <span className="cr-chip">{p.touchpoints.length} peças · {p.touchpoints.filter((t) => t.status === "enviada").length} enviadas</span>}
+                      </div>
+                    </div>
+                    <button className="cr-btn ghost danger" aria-label={`Excluir ${p.name || "régua"}`} onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
+                  </div>
+                  <div className="cr-rg-progress" style={{ margin: "12px 0 6px" }}><div style={{ width: `${(pr.done / pr.total) * 100}%` }} /></div>
+                  <p className="cr-sub" style={{ margin: "0 0 10px", fontSize: 12.5 }}>{pr.done} de {pr.total} passos · {pr.steps.filter((s) => !s.done).map((s) => s.label).slice(0, 2).join(", ") || "tudo definido"}{pr.done < pr.total ? " pendente" + (pr.total - pr.done > 1 ? "s" : "") : ""}</p>
+                  {p.message && <p className="cr-career-text" style={{ marginTop: 0 }}>“{p.message}”</p>}
+                  <button type="button" className="cr-btn" onClick={() => setOpenId(p.id)}>Abrir régua <ChevronRight size={14} /></button>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {open && <CommsPlanEditor plan={open} onChange={update} onClose={() => setOpenId(null)} />}
+      {deleting && <ConfirmModal title="Excluir régua?" message={`"${deleting.name || "Régua sem nome"}" e todas as peças dela saem do app.`}
+        onCancel={() => setDeleting(null)} onConfirm={() => { save({ commsPlans: plans.filter((p) => p.id !== deleting.id) }); setDeleting(null); }} />}
+    </div>
+  );
+}
+
+function CommsChannelGuide() {
+  const [audiences, setAudiences] = useState([]);
+  const recs = recommendChannels(audiences);
+  const list = audiences.length ? recs : CHANNELS.map((channel) => ({ channel, matches: [] }));
+  return (
+    <div>
+      <div className="cr-card cr-rg-guide-top">
+        <h2 className="cr-serif" style={{ margin: "0 0 8px", fontSize: 20 }}>Como escolher o melhor canal</h2>
+        <ol className="cr-rg-tips">{CHANNEL_TIPS.map((t) => <li key={t}>{t}</li>)}</ol>
+        <p className="cr-ward-label" style={{ marginTop: 14 }}>Para qual público? (mostra os canais indicados)</p>
+        <WardrobeChips label="Filtrar por público" multiple options={AUDIENCES.map((a) => a.label)} value={audiences.map((id) => AUDIENCES.find((a) => a.id === id)?.label)}
+          onChange={(labels) => setAudiences(AUDIENCES.filter((a) => labels.includes(a.label)).map((a) => a.id))} />
+      </div>
+      <p className="cr-sub">{audiences.length ? `${list.length} canais indicados, do mais para o menos indicado` : `Todos os ${CHANNELS.length} canais`}</p>
+      <div className="cr-rg-channels is-guide">
+        {list.map(({ channel, matches }) => <ChannelCard key={channel.id} channel={channel} matches={matches} />)}
+      </div>
+    </div>
+  );
+}
+
+const COMMS_TABS = [["reguas", "Minhas réguas", Route], ["canais", "Guia de canais", Megaphone], ["caderno", "Meu caderno", BookOpen]];
+function CareerComms({ hub, save }) {
+  const [tab, setTabState] = useState(() => { try { return localStorage.getItem("central:comms-tab") || "reguas"; } catch { return "reguas"; } });
+  const setTab = (id) => { setTabState(id); try { localStorage.setItem("central:comms-tab", id); } catch { /* sem armazenamento local */ } };
+  return (
+    <div>
+      <div className="cr-rg-seg is-tabs" role="tablist" aria-label="Comunicação de eventos">
+        {COMMS_TABS.map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}><Icon size={14} aria-hidden="true" /> {label}</button>
+        ))}
+      </div>
+      {tab === "reguas" && <CommsPlans hub={hub} save={save} />}
+      {tab === "canais" && <CommsChannelGuide />}
+      {tab === "caderno" && <CommsNotebook hub={hub} save={save} />}
     </div>
   );
 }

@@ -17,7 +17,7 @@ describe("carreira: dados iniciais", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("mantém o que já foi salvo", () => {
-    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], commsGuide: [{ id: "c", title: "T", notes: ["n"] }], brainLink: "https://b", driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
+    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], commsGuide: [{ id: "c", title: "T", notes: ["n"] }], commsPlans: [], brainLink: "https://b", driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
     expect(normalizeCareerHub(saved)).toEqual(saved);
   });
 });
@@ -437,5 +437,14 @@ describe("Segundo Cérebro (link no topo da Carreira)", () => {
     expect(normalizeCareerHub({ commsLinks: [{ id: "link-artifact", title: "Material", url: URL }] }).commsLinks).toBeUndefined();
     const mine = [{ id: "a", title: "X", url: "https://x" }];
     expect(normalizeCareerHub({ commsLinks: mine }).commsLinks).toEqual(mine);
+  });
+});
+
+describe("réguas de comunicação no hub", () => {
+  it("começa sem réguas e mantém as salvas", () => {
+    expect(defaultCareerHub().commsPlans).toEqual([]);
+    expect(normalizeCareerHub({}).commsPlans).toEqual([]);
+    const out = normalizeCareerHub({ commsPlans: [{ id: "r1", name: "Feira" }] }).commsPlans;
+    expect(out.map((p) => [p.id, p.name])).toEqual([["r1", "Feira"]]);
   });
 });

@@ -1,3 +1,4 @@
+import { normalizeCommsPlans } from "./commsPlan.js";
 // Carreira: planos (principal, segundo plano, planos B), oportunidades para acompanhar,
 // checklists de eventos (geral + específicos) e o link da pasta de currículo/certificados.
 
@@ -765,7 +766,7 @@ function keptCommsLinks(raw) {
 }
 
 export function defaultCareerHub() {
-  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), commsGuide: defaultCommsGuide(), brainLink: DEFAULT_BRAIN_LINK, driveLink: "", templatesVersion: TEMPLATES_VERSION };
+  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), commsGuide: defaultCommsGuide(), commsPlans: [], brainLink: DEFAULT_BRAIN_LINK, driveLink: "", templatesVersion: TEMPLATES_VERSION };
 }
 
 const OLD_OMIE_NAMES = ["Almier – feira como expositora", "Omier – feira como expositora"];
@@ -816,6 +817,7 @@ export function normalizeCareerHub(raw) {
   return {
     plans: arr(raw.plans), opportunities: arr(raw.opportunities).filter((o) => !REMOVED_OPPORTUNITY_IDS.has(o?.id)), checklists,
     commsGuide: normalizeCommsGuide(raw.commsGuide),
+    commsPlans: normalizeCommsPlans(raw.commsPlans),
     ...keptCommsLinks(raw.commsLinks),
     brainLink: typeof raw.brainLink === "string" ? raw.brainLink : DEFAULT_BRAIN_LINK,
     driveLink: typeof raw.driveLink === "string" ? raw.driveLink : "",
