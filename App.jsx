@@ -46,7 +46,8 @@ import {
   HardDrive, Brain, Mail, FileText, BookOpen, ShoppingBag, ShoppingCart, Heart, Bot, Palette, ListChecks,
   Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell,
   Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter, FileSpreadsheet,
-  MessageCircle, Megaphone, Globe, Users, Handshake, Newspaper, Building2, Monitor, Gift, MapPin, Route, Lightbulb
+  MessageCircle, Megaphone, Globe, Users, Handshake, Newspaper, Building2, Monitor, Gift, MapPin, Route, Lightbulb,
+  Video, Youtube, Facebook, AtSign, Ticket, MessagesSquare, UserPlus, Presentation, Podcast, Radio, Signpost, Store, QrCode
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -1758,6 +1759,7 @@ const GlobalStyle = () => (
     .cr-rg-plan { display: flex; flex-direction: column; }
     .cr-rg-plan > .cr-btn:last-child { align-self: flex-start; margin-top: auto; }
     .cr-rg-guide-top { margin-bottom: 12px; }
+    .cr-playbook-head { display: flex; gap: 10px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
     .cr-comms-topic { min-width: 0; }
     .cr-comms-notes { list-style: none; margin: 6px 0 0; padding: 0; }
     .cr-comms-notes li { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
@@ -7250,7 +7252,7 @@ function CommsNotebook({ hub, save }) {
 }
 
 // ---------- Comunicação de eventos: réguas (passo a passo), guia de canais e caderno
-const CHANNEL_ICONS = { mail: Mail, message: MessageCircle, bell: Bell, camera: Camera, briefcase: Briefcase, megaphone: Megaphone, globe: Globe, file: FileText, users: Users, handshake: Handshake, star: Star, news: Newspaper, building: Building2, monitor: Monitor, gift: Gift, map: MapPin };
+const CHANNEL_ICONS = { video: Video, youtube: Youtube, facebook: Facebook, at: AtSign, ticket: Ticket, calendar: CalendarDays, messages: MessagesSquare, userplus: UserPlus, presentation: Presentation, podcast: Podcast, radio: Radio, signpost: Signpost, store: Store, qr: QrCode, mail: Mail, message: MessageCircle, bell: Bell, camera: Camera, briefcase: Briefcase, megaphone: Megaphone, globe: Globe, file: FileText, users: Users, handshake: Handshake, star: Star, news: Newspaper, building: Building2, monitor: Monitor, gift: Gift, map: MapPin };
 const channelById = (id) => CHANNELS.find((c) => c.id === id);
 const STEP_INFO = {
   mensagem: { title: "Objetivo e mensagem central", text: "Por que esse evento existe e o que a pessoa ganha indo. Uma frase que caiba num post e que todas as peças repitam." },
@@ -7589,93 +7591,56 @@ function CareerComms({ hub, save }) {
   );
 }
 
-const CAREER_TABS = [["planos", "Planos"], ["oportunidades", "Oportunidades"], ["checklists", "Checklists de eventos"], ["comunicacao", "Comunicação de eventos"], ["registros", "Registros"]];
+const CAREER_TABS = [["planos", "Planos"], ["oportunidades", "Oportunidades"], ["playbook", "Playbook Profissional"]];
+const EVENT_PLAYBOOK_TABS = [["checklists", "Checklists de eventos", ListChecks], ["comunicacao", "Comunicação de eventos", Megaphone]];
 
-function CareerView({ career, setCareer, careerHub, setCareerHub }) {
-  const ctx = useContext(ListsContext);
-  const [editing, setEditing] = useState(null);
-  const save = (data) => { setCareer(upsertById(career, data)); };
-  const remove = (id) => setCareer(career.filter((x) => x.id !== id));
+// Playbook Profissional → Playbook de eventos (checklists e comunicação de eventos).
+function CareerPlaybook({ hub, save }) {
+  const [tab, setTabState] = useState(() => { try { const v = localStorage.getItem("central:playbook-tab"); return v === "comunicacao" ? v : "checklists"; } catch { return "checklists"; } });
+  const setTab = (id) => { setTabState(id); try { localStorage.setItem("central:playbook-tab", id); } catch { /* sem armazenamento local */ } };
+  return (
+    <div>
+      <div className="cr-playbook-head">
+        <span className="cr-rg-channel-icon"><Sparkles size={16} aria-hidden="true" /></span>
+        <div>
+          <h2 className="cr-serif" style={{ margin: 0, fontSize: 22 }}>Playbook de eventos</h2>
+          <p className="cr-sub" style={{ margin: "2px 0 0" }}>Tudo o que você sabe para fazer um evento do começo ao fim.</p>
+        </div>
+      </div>
+      <div className="cr-tabbar" role="tablist" aria-label="Playbook de eventos" style={{ margin: "12px 0 16px", flexWrap: "wrap" }}>
+        {EVENT_PLAYBOOK_TABS.map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={`cr-tabbtn ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
+            <Icon size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />{label}
+          </button>
+        ))}
+      </div>
+      {tab === "checklists" && <CareerChecklists hub={hub} save={save} />}
+      {tab === "comunicacao" && <CareerComms hub={hub} save={save} />}
+    </div>
+  );
+}
+
+// Registros saíram da tela a pedido; os dados antigos (career) continuam guardados.
+function CareerView({ careerHub, setCareerHub }) {
   const hub = useMemo(() => normalizeCareerHub(careerHub), [careerHub]);
   const saveHub = (patch) => setCareerHub({ ...hub, ...patch });
-  const [section, setSectionState] = useState(() => { try { return localStorage.getItem("central:career-tab") || "planos"; } catch { return "planos"; } });
+  // abas antigas (checklists, comunicação, registros) abrem o Playbook Profissional
+  const [section, setSectionState] = useState(() => { try { const v = localStorage.getItem("central:career-tab") || "planos"; return ["planos", "oportunidades"].includes(v) ? v : "playbook"; } catch { return "planos"; } });
   const setSection = (id) => { setSectionState(id); try { localStorage.setItem("central:career-tab", id); } catch { /* sem armazenamento local */ } };
   const [planFilter, setPlanFilter] = useState("");
 
   return (
     <div>
-      <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap" }}>
-        <div>
-          <h1 className="cr-h1 cr-serif">Carreira</h1>
-          <CareerDriveButton hub={hub} save={saveHub} />
-          <p className="cr-sub">Planos, oportunidades, checklists e comunicação de eventos e seus registros.</p>
-        </div>
-        {section === "registros" && (
-          <div className="cr-row" style={{ flexWrap: "wrap" }}>
-            <button className="cr-btn" onClick={() => ctx.openManager("careerType")}><SettingsIcon size={13} /> Gerenciar tipos</button>
-            <button className="cr-btn" onClick={() => ctx.openManager("careerStatus")}><SettingsIcon size={13} /> Gerenciar status</button>
-            <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo item</button>
-          </div>
-        )}
-      </div>
+      <h1 className="cr-h1 cr-serif">Carreira</h1>
+      <CareerDriveButton hub={hub} save={saveHub} />
+      <p className="cr-sub">Planos, oportunidades e seu Playbook Profissional.</p>
       <div className="cr-tabbar" style={{ margin: "10px 0 16px", flexWrap: "wrap" }}>
         {CAREER_TABS.map(([id, label]) => <button key={id} className={`cr-tabbtn ${section === id ? "active" : ""}`} onClick={() => setSection(id)}>{label}</button>)}
       </div>
       {section === "planos" && <CareerPlans hub={hub} save={saveHub} onShowOpportunities={(id) => { setPlanFilter(id); setSection("oportunidades"); }} />}
       {section === "oportunidades" && <CareerOpportunities hub={hub} save={saveHub} planFilter={planFilter} setPlanFilter={setPlanFilter} />}
-      {section === "checklists" && <CareerChecklists hub={hub} save={saveHub} />}
-      {section === "comunicacao" && <CareerComms hub={hub} save={saveHub} />}
-      {section === "registros" && career.length === 0 && <p className="cr-empty">Nada registrado ainda.</p>}
-      {section === "registros" && [...getList("careerType").map((t) => t.id), ...Array.from(new Set(career.map((c) => c.type).filter((t) => t && !getList("careerType").some((x) => x.id === t))))].map((typeId) => {
-        const items = career.filter((c) => c.type === typeId);
-        if (items.length === 0) return null;
-        return (
-          <div key={typeId}>
-            <SectionTitle title={listName("careerType", typeId)} count={`${items.length} ${items.length === 1 ? "item" : "itens"}`} />
-            <div className="cr-card">
-              {items.map((c) => (
-                <div className="cr-list-row" key={c.id}>
-                  <div style={{ flex: 1 }}>
-                    <div>{c.title}</div>
-                    {c.notes && <div className="cr-sub" style={{ margin: 0 }}>{c.notes}</div>}
-                  </div>
-                  <span className="cr-chip">{listName("careerStatus", c.status)}</span>
-                  {c.date && <span className="cr-chip">{fmtDateShort(c.date)}</span>}
-                  {c.link && <button className="cr-btn primary" style={{ padding: "4px 10px" }} onClick={() => openExternalLink(c.link)}><Link2 size={13} /> Abrir</button>}
-                  <button className="cr-btn ghost" onClick={() => setEditing(c)}><Pencil size={14} /></button>
-                  <button className="cr-btn ghost danger" onClick={() => remove(c.id)}><Trash2 size={14} /></button>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })}
-      {editing && <CareerModal item={editing === "new" ? null : editing} onSave={save} onClose={() => setEditing(null)} />}
+      {section === "playbook" && <CareerPlaybook hub={hub} save={saveHub} />}
     </div>
-  );
-}
-
-function CareerModal({ item, onSave, onClose }) {
-  const [form, setForm] = useState(item || { type: "candidatura", title: "", date: todayStr(), status: "em andamento", notes: "", link: "" });
-  const autoStatus = useAutoSave(form, onSave, undefined);
-  return (
-    <Modal title={item ? "Editar item" : "Novo item de carreira"} onClose={onClose}>
-      <div className="cr-field"><label className="cr-label">Tipo</label>
-        <ManagedSelect listKey="careerType" value={form.type} onChange={(v) => setForm({ ...form, type: v })} /></div>
-      <div className="cr-field"><label className="cr-label">Título</label>
-        <input className="cr-input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
-      <div className="cr-row">
-        <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Data</label>
-          <input type="date" className="cr-input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
-        <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Status</label>
-          <ManagedSelect listKey="careerStatus" value={form.status} onChange={(v) => setForm({ ...form, status: v })} /></div>
-      </div>
-      <div className="cr-field"><label className="cr-label">Link (vaga, portfólio, documento do Drive…)</label>
-        <input className="cr-input" value={form.link || ""} onChange={(e) => setForm({ ...form, link: e.target.value })} /></div>
-      <div className="cr-field"><label className="cr-label">Notas</label>
-        <textarea className="cr-textarea" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
-      <AutoSaveFooter status={autoStatus} onClose={onClose} />
-    </Modal>
   );
 }
 

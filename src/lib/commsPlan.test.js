@@ -15,6 +15,11 @@ describe("catálogos", () => {
     }
     expect(new Set(CHANNELS.map((c) => c.id)).size).toBe(CHANNELS.length);
   });
+  it("inclui os canais que faltavam: redes, plataformas de inscrição, comunidades, mídia offline e indicação", () => {
+    const ids = CHANNELS.map((c) => c.id);
+    for (const id of ["tiktok", "youtube", "facebook", "x_threads", "plataforma_inscricao", "agendas", "comunidades", "podcast", "ooh", "radio_tv", "panfletagem", "embaixadores", "outros_eventos", "assinatura_email", "qr_materiais"]) expect(ids).toContain(id);
+    expect(CHANNELS.find((c) => c.id === "plataforma_inscricao").name).toMatch(/Sympla/);
+  });
   it("objetivos, tons e métricas têm explicação", () => {
     for (const list of [OBJECTIVES, TONES, KPIS]) for (const x of list) expect(x.id && x.label && x.hint).toBeTruthy();
   });
