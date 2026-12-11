@@ -27,6 +27,8 @@ const A = (x) => tagFormat(x, "todos");
 // Versão 3 (processos Omie, dez/2026).
 const n3 = (text) => n(text, 3);
 const nsec3 = (title, items) => nsec(title, items, 3);
+// Versão 5 (comunicação durante o evento, dez/2026).
+const n5 = (text) => n(text, 5);
 
 const GERAL = [
   sec("1. Briefing e definição", [
@@ -179,6 +181,21 @@ const GERAL = [
     n3("War room (sala de decisões rápidas) nos dias críticos, se necessário"),
     "Enviar o status do projeto para os envolvidos com frequência combinada",
   ]),
+  nsec("6.4 Comunicação durante o evento", [
+    "Listar tudo o que precisa ser comunicado durante o evento, além do convite: programação, sorteios, ativações, horários, brindes, novidades e mudanças",
+    "Peças de CRM para disparar no dia: boas-vindas, programação do dia, lembretes das atividades e encerramento",
+    "Evento de mais de um dia: uma peça de programação para cada dia (palestras, lounge, ativações) disparada na véspera ou na manhã do dia",
+    "Programação do lounge / espaços paralelos: horários e destaques comunicados para quem está no evento",
+    "Sorteio: comunicar que vai ter, como participar, horário e local do sorteio e onde está o regulamento",
+    "Sorteio: anunciar os ganhadores e explicar como retirar o prêmio",
+    "Definir o canal e o horário de cada peça (e-mail, WhatsApp, push/SMS, app do evento, telas, sinalização)",
+    "Segmentar os disparos: quem está no evento, inscritos que ainda não chegaram e quem passou pelo stand",
+    A("Avisos ao vivo: roteiro do apresentador ou mensagens fixadas no chat (próxima atividade, sorteio, links)"),
+    P("Telas e totens no local com a programação e o próximo destaque"),
+    "Textos prontos para mudanças e imprevistos (atraso, troca de sala, atividade cancelada)",
+    "Deixar as peças do dia aprovadas e agendadas antes do evento; definir quem dispara e quem aprova no dia",
+    "Alinhar com o social o que é cobertura (redes) e o que é aviso (CRM), para não repetir mensagens",
+  ], 5),
   sec("7. Semana do evento", [
     "Confirmações finais (fornecedores, horários, lista de convidados e VIPs)",
     n("Confirmar horário de chegada de atrações e palestrantes"),
@@ -217,6 +234,7 @@ const GERAL = [
     P("Monitorar A&B, limpeza, banheiros e segurança"),
     "Fotos, vídeos e cobertura nas redes",
     n("Stories e posts em tempo real (seguir o calendário de posts)"),
+    n5("Disparar as peças de CRM do dia na hora combinada (programação, lembretes, sorteio, ganhadores)"),
     n("Captar leads e contatos"),
     P("Caixa e vendas (se houver)"),
     "Plano de contingência para imprevistos (atrasos, falhas, clima)",
@@ -325,6 +343,10 @@ const ALMIER = [
     "Peças offline: banner e folheteria",
     "Alinhar antes o que será gravado na cobertura do evento",
     "Durante (G): cobertura e mensagens sincronizadas com a agenda do evento",
+    n5("Peças de CRM / WhatsApp para os dias do evento: programação de cada dia (palestras, lounge, ativações) e lembretes das atividades"),
+    n5("Comunicar o sorteio (como participar, horário, local e regulamento) e depois os ganhadores"),
+    n5("Comunicar o que tem no stand / evento que vale a visita (novidades, cupom, ativações, brindes)"),
+    n5("Peças do dia aprovadas e agendadas antes; combinar quem dispara no dia"),
   ]),
   P(nsec3("Logística (CLI)", [
     "Identificar o prazo mínimo (SLA): 25 dias para evento do calendário oficial, 20 dias se tiver manuseio ou montagem de kits, 15 dias para volumes prontos",
@@ -655,7 +677,7 @@ function mergeNewTemplateItems(saved, template, fromVersion) {
   return { ...saved, sections };
 }
 
-export const TEMPLATES_VERSION = 4;
+export const TEMPLATES_VERSION = 5;
 
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();

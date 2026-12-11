@@ -324,3 +324,34 @@ describe("oportunidades: só São Paulo capital e sem docência", () => {
     expect(ids).toEqual(["op-cetesb", "minha"]);
   });
 });
+
+describe("v5: comunicação durante o evento", () => {
+  const strip = (hub) => ({ ...hub, templatesVersion: 4, checklists: hub.checklists.map((c) => ({ ...c, sections: c.sections.filter((s) => !/-v5s-/.test(s.id)).map((s) => ({ ...s, items: s.items.filter((i) => !/-v5-/.test(i.id)) })) })) });
+  const texts = (c) => c.sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
+  it("o checklist geral tem uma seção de comunicação durante o evento, com CRM no dia, programação e sorteio", () => {
+    const geral = defaultCareerHub().checklists.find((c) => c.id === "geral");
+    const titles = geral.sections.map((s) => s.title);
+    const i = titles.indexOf("6.4 Comunicação durante o evento");
+    expect(i).toBe(titles.indexOf("6.3 Comunicação interna") + 1);
+    const t = geral.sections[i].items.map((x) => x.text).join("\n");
+    expect(t).toMatch(/sorteio/i);
+    expect(t).toMatch(/CRM/);
+    expect(t).toMatch(/mais de um dia/i);
+    expect(t).toMatch(/lounge/i);
+  });
+  it("a Omie também ganha os itens de comunicação durante o evento", () => {
+    const omie = defaultCareerHub().checklists.find((c) => c.id === "almier");
+    expect(texts(omie)).toMatch(/sorteio/i);
+  });
+  it("dados salvos na v4 recebem os itens novos sem perder marcações", () => {
+    const full = defaultCareerHub();
+    const saved = strip(full);
+    const geral = saved.checklists.find((c) => c.id === "geral");
+    const first = geral.sections[0].items[0];
+    first.done = true;
+    const out = normalizeCareerHub(JSON.parse(JSON.stringify(saved)));
+    const ids = (h) => h.checklists.map((c) => c.sections.map((s) => s.id + ":" + s.items.map((x) => x.id).join(",")).join("|"));
+    expect(ids(out)).toEqual(ids(full));
+    expect(out.checklists.find((c) => c.id === "geral").sections[0].items[0].done).toBe(true);
+  });
+});
