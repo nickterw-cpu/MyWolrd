@@ -17,7 +17,7 @@ describe("carreira: dados iniciais", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("mantém o que já foi salvo", () => {
-    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], commsGuide: [{ id: "c", title: "T", notes: ["n"] }], commsLinks: [], driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
+    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], commsGuide: [{ id: "c", title: "T", notes: ["n"] }], brainLink: "https://b", driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
     expect(normalizeCareerHub(saved)).toEqual(saved);
   });
 });
@@ -423,15 +423,19 @@ describe("comunicação de eventos (caderno)", () => {
   });
 });
 
-describe("comunicação de eventos: links", () => {
+describe("Segundo Cérebro (link no topo da Carreira)", () => {
   const URL = "https://claude.ai/artifact/SZ9A7Pip7bjgPMo5ff7k7w";
-  it("vem com o link do material já salvo", () => {
-    expect(defaultCareerHub().commsLinks).toEqual([{ id: "link-artifact", title: "Material de comunicação de eventos", url: URL }]);
+  it("vem com o link salvo", () => {
+    expect(defaultCareerHub().brainLink).toBe(URL);
+    expect(defaultCareerHub().commsLinks).toBeUndefined();
   });
-  it("hub salvo sem links ganha o link; links salvos ficam como estão", () => {
-    expect(normalizeCareerHub({}).commsLinks.map((l) => l.url)).toEqual([URL]);
-    expect(normalizeCareerHub({ commsLinks: [] }).commsLinks).toEqual([]);
-    expect(normalizeCareerHub({ commsLinks: [{ id: "a", title: "X", url: "https://x" }, null, { id: "b" }] }).commsLinks)
-      .toEqual([{ id: "a", title: "X", url: "https://x" }]);
+  it("hub salvo sem o link ganha o link; link trocado fica como está", () => {
+    expect(normalizeCareerHub({}).brainLink).toBe(URL);
+    expect(normalizeCareerHub({ brainLink: "https://outro" }).brainLink).toBe("https://outro");
+  });
+  it("a lista de links antiga some se só tinha o link padrão, e fica guardada se tinha outros", () => {
+    expect(normalizeCareerHub({ commsLinks: [{ id: "link-artifact", title: "Material", url: URL }] }).commsLinks).toBeUndefined();
+    const mine = [{ id: "a", title: "X", url: "https://x" }];
+    expect(normalizeCareerHub({ commsLinks: mine }).commsLinks).toEqual(mine);
   });
 });

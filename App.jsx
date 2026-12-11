@@ -42,7 +42,7 @@ import {
   Home, CalendarDays, Target, Repeat, Wallet, NotebookPen, Link2, Settings as SettingsIcon,
   Plus, Trash2, Pencil, X, Check, Search, Download, Upload, Sparkles, Flame, ChevronLeft, ChevronRight,
   GraduationCap, Briefcase, Sparkle, Image as ImageIcon, BookHeart, SearchCheck, Compass,
-  HardDrive, Mail, FileText, BookOpen, ShoppingBag, ShoppingCart, Heart, Bot, Palette, ListChecks,
+  HardDrive, Brain, Mail, FileText, BookOpen, ShoppingBag, ShoppingCart, Heart, Bot, Palette, ListChecks,
   Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell,
   Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter, FileSpreadsheet
 } from "lucide-react";
@@ -1692,9 +1692,6 @@ const GlobalStyle = () => (
     .cr-career-plan-title { font-family: inherit; font-size: 16px; font-weight: 600; margin: 2px 0 0; overflow-wrap: anywhere; display: block; }
     .cr-comms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
     .cr-comms-topic { min-width: 0; }
-    .cr-comms-link { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 6px; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13.5px; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; }
-    .cr-comms-link span { min-width: 0; overflow-wrap: anywhere; }
-    .cr-comms-link svg { flex-shrink: 0; margin-top: 3px; }
     .cr-comms-notes { list-style: none; margin: 6px 0 0; padding: 0; }
     .cr-comms-notes li { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
     .cr-comms-notes li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px; }
@@ -7058,29 +7055,42 @@ function CareerChecklists({ hub, save }) {
   );
 }
 
-function CareerDriveButton({ hub, save }) {
+// Botão de link no topo da Carreira (pasta do Drive, Segundo Cérebro): abre o link e deixa trocar pelo lápis.
+function CareerLinkButton({ value, onSave, label, icon: Icon, modalTitle, hint, placeholder, style }) {
   const [editing, setEditing] = useState(false);
-  const [link, setLink] = useState(hub.driveLink);
+  const [link, setLink] = useState(value);
   return (
     <>
-      <div className="cr-row" style={{ gap: 4, margin: "6px 0 8px" }}>
+      <div className="cr-row" style={{ gap: 4, ...style }}>
         <button type="button" className="cr-btn" style={{ padding: "6px 12px", fontSize: 13 }}
-          onClick={() => (hub.driveLink ? openExternalLink(hub.driveLink) : setEditing(true))} title="Abrir a pasta no Google Drive">
-          <HardDrive size={14} /> Currículo e certificados
+          onClick={() => (value ? openExternalLink(siteUrl(value)) : setEditing(true))} title={`Abrir ${label}`}>
+          <Icon size={14} /> {label}
         </button>
-        {hub.driveLink && <button type="button" className="cr-btn ghost" aria-label="Trocar link da pasta" onClick={() => { setLink(hub.driveLink); setEditing(true); }}><Pencil size={13} /></button>}
+        {value && <button type="button" className="cr-btn ghost" aria-label={`Trocar link de ${label}`} onClick={() => { setLink(value); setEditing(true); }}><Pencil size={13} /></button>}
       </div>
       {editing && (
-        <Modal size="small" title="Pasta do currículo e certificados" onClose={() => setEditing(false)}>
-          <p className="cr-sub" style={{ marginTop: 0 }}>Cole o link da pasta do Google Drive onde ficam seu currículo e certificados.</p>
-          <input className="cr-input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" autoFocus />
+        <Modal size="small" title={modalTitle} onClose={() => setEditing(false)}>
+          <p className="cr-sub" style={{ marginTop: 0 }}>{hint}</p>
+          <input className="cr-input" value={link} onChange={(e) => setLink(e.target.value)} placeholder={placeholder} autoFocus />
           <div className="cr-row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
             <button className="cr-btn" onClick={() => setEditing(false)}>Cancelar</button>
-            <button className="cr-btn primary" disabled={!link.trim()} onClick={() => { save({ driveLink: link.trim() }); setEditing(false); }}><Check size={14} /> Salvar</button>
+            <button className="cr-btn primary" disabled={!link.trim()} onClick={() => { onSave(link.trim()); setEditing(false); }}><Check size={14} /> Salvar</button>
           </div>
         </Modal>
       )}
     </>
+  );
+}
+
+function CareerDriveButton({ hub, save }) {
+  return (
+    <div style={{ margin: "6px 0 8px", display: "grid", gap: 6, justifyItems: "start" }}>
+      <CareerLinkButton value={hub.driveLink} onSave={(driveLink) => save({ driveLink })} label="Currículo e certificados" icon={HardDrive}
+        modalTitle="Pasta do currículo e certificados" hint="Cole o link da pasta do Google Drive onde ficam seu currículo e certificados."
+        placeholder="https://drive.google.com/drive/folders/…" />
+      <CareerLinkButton value={hub.brainLink} onSave={(brainLink) => save({ brainLink })} label="Segundo Cérebro" icon={Brain}
+        modalTitle="Segundo Cérebro" hint="Cole o link do seu Segundo Cérebro." placeholder="https://" />
+    </div>
   );
 }
 
@@ -7109,15 +7119,6 @@ function CareerComms({ hub, save }) {
   const [drafts, setDrafts] = useState({});
   const [query, setQuery] = useState("");
   const [deletingNote, setDeletingNote] = useState(null); // { topic, index }
-  const links = hub.commsLinks;
-  const [linkForm, setLinkForm] = useState({ title: "", url: "" });
-  const [deletingLink, setDeletingLink] = useState(null);
-  const addLink = () => {
-    const url = linkForm.url.trim();
-    if (!url) return;
-    save({ commsLinks: [...links, { id: uid(), title: linkForm.title.trim(), url }] });
-    setLinkForm({ title: "", url: "" });
-  };
   const setGuide = (next) => save({ commsGuide: next });
   const addNote = (topic) => {
     const text = (drafts[topic.id] || "").trim();
@@ -7132,27 +7133,6 @@ function CareerComms({ hub, save }) {
   return (
     <div>
       <p className="cr-sub" style={{ marginTop: 0 }}>Seu caderno do que você sabe sobre comunicação de eventos. Anote aqui para não perder.</p>
-      <div className="cr-card" style={{ marginBottom: 14 }}>
-        <p className="cr-label" style={{ margin: "0 0 6px" }}>Links</p>
-        {links.length === 0 && <p className="cr-sub" style={{ margin: "0 0 8px" }}>Nenhum link salvo.</p>}
-        <ul className="cr-comms-notes" style={{ marginTop: 0 }}>
-          {links.map((link) => (
-            <li key={link.id}>
-              <button type="button" className="cr-comms-link" onClick={() => openExternalLink(siteUrl(link.url))} title={link.url}>
-                <ExternalLink size={13} /> <span>{link.title || link.url}</span>
-              </button>
-              <button type="button" className="cr-btn ghost danger" aria-label="Apagar link" title="Apagar link" onClick={() => setDeletingLink(link)}><X size={13} /></button>
-            </li>
-          ))}
-        </ul>
-        <div className="cr-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-          <input className="cr-input" style={{ flex: "1 1 140px", width: "auto", minWidth: 0 }} placeholder="Nome (opcional)" aria-label="Nome do link"
-            value={linkForm.title} onChange={(e) => setLinkForm({ ...linkForm, title: e.target.value })} />
-          <input className="cr-input" style={{ flex: "2 1 200px", width: "auto", minWidth: 0 }} type="url" inputMode="url" placeholder="Cole o link aqui" aria-label="Link"
-            value={linkForm.url} onChange={(e) => setLinkForm({ ...linkForm, url: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") addLink(); }} />
-          <button className="cr-btn" disabled={!linkForm.url.trim()} onClick={addLink}><Plus size={14} /> Adicionar link</button>
-        </div>
-      </div>
       <div className="cr-row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
         <input className="cr-input" style={{ flex: "1 1 200px", width: "auto" }} placeholder="Buscar nas anotações" aria-label="Buscar nas anotações" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo tópico</button>
@@ -7193,10 +7173,6 @@ function CareerComms({ hub, save }) {
       {deleting && (
         <ConfirmModal title="Excluir tópico?" message={`"${deleting.title}" e as ${deleting.notes.length} anotações dele saem do caderno.`}
           onCancel={() => setDeleting(null)} onConfirm={() => { setGuide(guide.filter((t) => t.id !== deleting.id)); setDeleting(null); }} />
-      )}
-      {deletingLink && (
-        <ConfirmModal title="Apagar link?" message={`"${deletingLink.title || deletingLink.url}" sai da lista.`}
-          onCancel={() => setDeletingLink(null)} onConfirm={() => { save({ commsLinks: links.filter((l) => l.id !== deletingLink.id) }); setDeletingLink(null); }} />
       )}
       {deletingNote && (
         <ConfirmModal title="Apagar anotação?" message={`"${deletingNote.topic.notes[deletingNote.index]}"`}

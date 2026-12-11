@@ -756,16 +756,16 @@ function normalizeCommsGuide(raw) {
   return raw.filter((t) => t && typeof t === "object").map((t) => ({ id: String(t.id || ""), title: String(t.title || ""), notes: arr(t.notes).filter((x) => typeof x === "string") }));
 }
 
-const DEFAULT_COMMS_LINKS = [{ id: "link-artifact", title: "Material de comunicação de eventos", url: "https://claude.ai/artifact/SZ9A7Pip7bjgPMo5ff7k7w" }];
-export function defaultCommsLinks() { return DEFAULT_COMMS_LINKS.map((l) => ({ ...l })); }
-function normalizeCommsLinks(raw) {
-  if (!Array.isArray(raw)) return defaultCommsLinks();
-  return raw.filter((l) => l && typeof l === "object" && typeof l.url === "string" && l.url.trim())
-    .map((l) => ({ id: String(l.id || ""), title: String(l.title || ""), url: l.url.trim() }));
+// Link "Segundo Cérebro", que fica logo abaixo do botão do Drive no topo da Carreira.
+const DEFAULT_BRAIN_LINK = "https://claude.ai/artifact/SZ9A7Pip7bjgPMo5ff7k7w";
+// Lista de links que existiu por pouco tempo na aba Comunicação: só é guardada se tiver links além do padrão.
+function keptCommsLinks(raw) {
+  const extra = arr(raw).filter((l) => l && typeof l.url === "string" && l.url.trim() && l.url.trim() !== DEFAULT_BRAIN_LINK);
+  return extra.length ? { commsLinks: extra } : {};
 }
 
 export function defaultCareerHub() {
-  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), commsGuide: defaultCommsGuide(), commsLinks: defaultCommsLinks(), driveLink: "", templatesVersion: TEMPLATES_VERSION };
+  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), commsGuide: defaultCommsGuide(), brainLink: DEFAULT_BRAIN_LINK, driveLink: "", templatesVersion: TEMPLATES_VERSION };
 }
 
 const OLD_OMIE_NAMES = ["Almier – feira como expositora", "Omier – feira como expositora"];
@@ -816,7 +816,8 @@ export function normalizeCareerHub(raw) {
   return {
     plans: arr(raw.plans), opportunities: arr(raw.opportunities).filter((o) => !REMOVED_OPPORTUNITY_IDS.has(o?.id)), checklists,
     commsGuide: normalizeCommsGuide(raw.commsGuide),
-    commsLinks: normalizeCommsLinks(raw.commsLinks),
+    ...keptCommsLinks(raw.commsLinks),
+    brainLink: typeof raw.brainLink === "string" ? raw.brainLink : DEFAULT_BRAIN_LINK,
     driveLink: typeof raw.driveLink === "string" ? raw.driveLink : "",
     templatesVersion: TEMPLATES_VERSION,
   };
