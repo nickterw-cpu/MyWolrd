@@ -1692,6 +1692,9 @@ const GlobalStyle = () => (
     .cr-career-plan-title { font-family: inherit; font-size: 16px; font-weight: 600; margin: 2px 0 0; overflow-wrap: anywhere; display: block; }
     .cr-comms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
     .cr-comms-topic { min-width: 0; }
+    .cr-comms-link { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 6px; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13.5px; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; }
+    .cr-comms-link span { min-width: 0; overflow-wrap: anywhere; }
+    .cr-comms-link svg { flex-shrink: 0; margin-top: 3px; }
     .cr-comms-notes { list-style: none; margin: 6px 0 0; padding: 0; }
     .cr-comms-notes li { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
     .cr-comms-notes li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px; }
@@ -7106,6 +7109,15 @@ function CareerComms({ hub, save }) {
   const [drafts, setDrafts] = useState({});
   const [query, setQuery] = useState("");
   const [deletingNote, setDeletingNote] = useState(null); // { topic, index }
+  const links = hub.commsLinks;
+  const [linkForm, setLinkForm] = useState({ title: "", url: "" });
+  const [deletingLink, setDeletingLink] = useState(null);
+  const addLink = () => {
+    const url = linkForm.url.trim();
+    if (!url) return;
+    save({ commsLinks: [...links, { id: uid(), title: linkForm.title.trim(), url }] });
+    setLinkForm({ title: "", url: "" });
+  };
   const setGuide = (next) => save({ commsGuide: next });
   const addNote = (topic) => {
     const text = (drafts[topic.id] || "").trim();
@@ -7120,6 +7132,27 @@ function CareerComms({ hub, save }) {
   return (
     <div>
       <p className="cr-sub" style={{ marginTop: 0 }}>Seu caderno do que você sabe sobre comunicação de eventos. Anote aqui para não perder.</p>
+      <div className="cr-card" style={{ marginBottom: 14 }}>
+        <p className="cr-label" style={{ margin: "0 0 6px" }}>Links</p>
+        {links.length === 0 && <p className="cr-sub" style={{ margin: "0 0 8px" }}>Nenhum link salvo.</p>}
+        <ul className="cr-comms-notes" style={{ marginTop: 0 }}>
+          {links.map((link) => (
+            <li key={link.id}>
+              <button type="button" className="cr-comms-link" onClick={() => openExternalLink(siteUrl(link.url))} title={link.url}>
+                <ExternalLink size={13} /> <span>{link.title || link.url}</span>
+              </button>
+              <button type="button" className="cr-btn ghost danger" aria-label="Apagar link" title="Apagar link" onClick={() => setDeletingLink(link)}><X size={13} /></button>
+            </li>
+          ))}
+        </ul>
+        <div className="cr-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+          <input className="cr-input" style={{ flex: "1 1 140px", width: "auto", minWidth: 0 }} placeholder="Nome (opcional)" aria-label="Nome do link"
+            value={linkForm.title} onChange={(e) => setLinkForm({ ...linkForm, title: e.target.value })} />
+          <input className="cr-input" style={{ flex: "2 1 200px", width: "auto", minWidth: 0 }} type="url" inputMode="url" placeholder="Cole o link aqui" aria-label="Link"
+            value={linkForm.url} onChange={(e) => setLinkForm({ ...linkForm, url: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") addLink(); }} />
+          <button className="cr-btn" disabled={!linkForm.url.trim()} onClick={addLink}><Plus size={14} /> Adicionar link</button>
+        </div>
+      </div>
       <div className="cr-row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
         <input className="cr-input" style={{ flex: "1 1 200px", width: "auto" }} placeholder="Buscar nas anotações" aria-label="Buscar nas anotações" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo tópico</button>
@@ -7160,6 +7193,10 @@ function CareerComms({ hub, save }) {
       {deleting && (
         <ConfirmModal title="Excluir tópico?" message={`"${deleting.title}" e as ${deleting.notes.length} anotações dele saem do caderno.`}
           onCancel={() => setDeleting(null)} onConfirm={() => { setGuide(guide.filter((t) => t.id !== deleting.id)); setDeleting(null); }} />
+      )}
+      {deletingLink && (
+        <ConfirmModal title="Apagar link?" message={`"${deletingLink.title || deletingLink.url}" sai da lista.`}
+          onCancel={() => setDeletingLink(null)} onConfirm={() => { save({ commsLinks: links.filter((l) => l.id !== deletingLink.id) }); setDeletingLink(null); }} />
       )}
       {deletingNote && (
         <ConfirmModal title="Apagar anotação?" message={`"${deletingNote.topic.notes[deletingNote.index]}"`}

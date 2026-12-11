@@ -17,7 +17,7 @@ describe("carreira: dados iniciais", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("mantém o que já foi salvo", () => {
-    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], commsGuide: [{ id: "c", title: "T", notes: ["n"] }], driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
+    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], commsGuide: [{ id: "c", title: "T", notes: ["n"] }], commsLinks: [], driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
     expect(normalizeCareerHub(saved)).toEqual(saved);
   });
 });
@@ -420,5 +420,18 @@ describe("comunicação de eventos (caderno)", () => {
   it("tópico com dados ruins vira formato válido", () => {
     const out = normalizeCareerHub({ commsGuide: [{ id: "a", title: "T", notes: "nada" }, null] }).commsGuide;
     expect(out).toEqual([{ id: "a", title: "T", notes: [] }]);
+  });
+});
+
+describe("comunicação de eventos: links", () => {
+  const URL = "https://claude.ai/artifact/SZ9A7Pip7bjgPMo5ff7k7w";
+  it("vem com o link do material já salvo", () => {
+    expect(defaultCareerHub().commsLinks).toEqual([{ id: "link-artifact", title: "Material de comunicação de eventos", url: URL }]);
+  });
+  it("hub salvo sem links ganha o link; links salvos ficam como estão", () => {
+    expect(normalizeCareerHub({}).commsLinks.map((l) => l.url)).toEqual([URL]);
+    expect(normalizeCareerHub({ commsLinks: [] }).commsLinks).toEqual([]);
+    expect(normalizeCareerHub({ commsLinks: [{ id: "a", title: "X", url: "https://x" }, null, { id: "b" }] }).commsLinks)
+      .toEqual([{ id: "a", title: "X", url: "https://x" }]);
   });
 });
