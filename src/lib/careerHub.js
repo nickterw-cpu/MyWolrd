@@ -691,8 +691,73 @@ const DEFAULT_OPPORTUNITIES = [
 // Sugestões antigas retiradas: fora de São Paulo capital ou de docência/ensino.
 const REMOVED_OPPORTUNITY_IDS = new Set(["op-jandira", "op-gcm-campinas", "op-osasco", "op-campinas", "op-paula-souza"]);
 
+
+// Caderno "Comunicação de eventos": o que você sabe sobre comunicação de eventos, em tópicos editáveis.
+const DEFAULT_COMMS_GUIDE = [
+  { id: "com-antes", title: "Antes: divulgação e régua", notes: [
+    "Definir mensagem principal, tom de voz e hashtag do evento",
+    "Régua de contagem regressiva: save the date, convite oficial, faltam 2 semanas, 1 semana, 3 dias, é amanhã, é hoje",
+    "Régua conforme o porte: G – save the date, convite, contagem regressiva, cupom, spoiler das novidades e vídeos; M e P – convite oficial e \"é amanhã!\"",
+    "Peças de WhatsApp e CRM seguindo a mesma régua; card com a copy para o time comercial divulgar",
+    "Acionar parceiros, grupos e collabs; incluir as marcas de parceiros nas peças (conferir as regras de uso)",
+    "Links com UTM para saber de onde vêm os inscritos",
+    "Página de informações / FAQ e e-mails automáticos (confirmação, lembretes, instruções de chegada)",
+    "Sorteios e promoções: validar o regulamento com o jurídico antes de divulgar",
+    "Adesão baixa: fazer reforço de divulgação",
+  ] },
+  { id: "com-durante", title: "Durante o evento", notes: [
+    "Comunicação não é só chamar a pessoa para o evento: listar tudo o que precisa ser comunicado lá dentro (programação, sorteios, ativações, horários, brindes, novidades, mudanças)",
+    "Peças de CRM para disparar no dia: boas-vindas, programação do dia, lembretes das atividades e encerramento",
+    "Evento de mais de um dia: uma peça de programação por dia (palestras, lounge, ativações), disparada na véspera ou na manhã",
+    "Programação do lounge e dos espaços paralelos comunicada para quem está no evento",
+    "Sorteio: avisar que vai ter, como participar, horário, local e regulamento; depois anunciar os ganhadores e como retirar o prêmio",
+    "Definir canal e horário de cada peça (e-mail, WhatsApp, push/SMS, app do evento, telas, sinalização)",
+    "Segmentar: quem está no evento, inscritos que não chegaram, quem passou pelo stand",
+    "Textos prontos para imprevistos (atraso, troca de sala, atividade cancelada)",
+    "Peças do dia aprovadas e agendadas antes; combinar quem dispara e quem aprova no dia",
+    "Social faz a cobertura na hora; CRM faz os avisos. Alinhar para não repetir mensagens",
+  ] },
+  { id: "com-visual", title: "Comunicação visual (o que o participante vê)", notes: [
+    "Comunicação é tudo o que o participante vê no evento, não só o que a gente dispara",
+    "Mapear a jornada do participante (da inscrição à saída) e a peça de cada ponto de contato",
+    "Tudo com a mesma identidade: KV, cores, fontes, logos e hashtag",
+    "Template de PPT do evento para os palestrantes, com prazo de devolução; revisar e padronizar os PPTs recebidos",
+    "Slides de abertura, intervalo, patrocinadores, QR code da pesquisa e encerramento; tarjas com nome e cargo dos palestrantes",
+    "Backdrop / painel de fotos, telão ou LED, crachás por tipo de acesso, placas com a programação de cada espaço",
+    "Roll-ups, totens, peças de mesa e balcão (cardápio, Wi-Fi, QR codes), identificação do staff, brindes e sacolas",
+    "Online: fundo virtual, tela de espera e banner da plataforma",
+    "Planilha de peças: formato, medida, sangria, prazo, fornecedor, quem aprova e status",
+    "Conferir no local, antes de abrir, cada peça instalada (posição, leitura de longe, luz, erros)",
+  ] },
+  { id: "com-local", title: "Peças e estruturas do local", notes: [
+    "Ficha de palco de cada palestrante / atração: ordem e horário de entrada, microfone, PPT ou vídeo, posição, entradas e saídas",
+    "Pórtico de entrada / fachada com a marca do evento",
+    "Totens e placas direcionais (entrada, credenciamento, salas, banheiros, alimentação, saídas)",
+    "Balcão de credenciamento: arte, divisão das filas e materiais",
+    "Cenografia de palco: projeto aprovado, medidas do LED / telão e aplicação da marca",
+    "Banners: quantidade, medidas e lugar de cada um",
+    "Adesivos de piso e parede (caminhos, filas, área de fotos)",
+    "Testeira dos estandes com o nome do expositor padronizado e a grafia conferida",
+    "Pulseira de acesso por tipo de público: cor e quantidade",
+    "Certificado de participação: arte, texto, carga horária, quem recebe e como envia",
+  ] },
+  { id: "com-depois", title: "Depois do evento", notes: [
+    "Agradecimento com pesquisa NPS (quem responde recebe as apresentações) por CRM, WhatsApp ou chatbot",
+    "Enviar fotos, vídeos e materiais; post de encerramento nas redes",
+    "Desdobrar o conteúdo (recortes, TBT, blog, newsletter)",
+    "Pedir os números de CRM (entregas, aberturas, cliques), redes sociais e links com UTM para o relatório",
+    "Compartilhar os big numbers com os envolvidos",
+  ] },
+  { id: "com-licoes", title: "Minhas lições aprendidas", notes: [] },
+];
+export function defaultCommsGuide() { return DEFAULT_COMMS_GUIDE.map((t) => ({ ...t, notes: [...t.notes] })); }
+function normalizeCommsGuide(raw) {
+  if (!Array.isArray(raw)) return defaultCommsGuide();
+  return raw.filter((t) => t && typeof t === "object").map((t) => ({ id: String(t.id || ""), title: String(t.title || ""), notes: arr(t.notes).filter((x) => typeof x === "string") }));
+}
+
 export function defaultCareerHub() {
-  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), driveLink: "", templatesVersion: TEMPLATES_VERSION };
+  return { plans: DEFAULT_PLANS.map((p) => ({ ...p })), opportunities: DEFAULT_OPPORTUNITIES.map((o) => ({ ...o })), checklists: defaultChecklists(), commsGuide: defaultCommsGuide(), driveLink: "", templatesVersion: TEMPLATES_VERSION };
 }
 
 const OLD_OMIE_NAMES = ["Almier – feira como expositora", "Omier – feira como expositora"];
@@ -742,6 +807,7 @@ export function normalizeCareerHub(raw) {
   }
   return {
     plans: arr(raw.plans), opportunities: arr(raw.opportunities).filter((o) => !REMOVED_OPPORTUNITY_IDS.has(o?.id)), checklists,
+    commsGuide: normalizeCommsGuide(raw.commsGuide),
     driveLink: typeof raw.driveLink === "string" ? raw.driveLink : "",
     templatesVersion: TEMPLATES_VERSION,
   };

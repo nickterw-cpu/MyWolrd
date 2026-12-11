@@ -1690,6 +1690,12 @@ const GlobalStyle = () => (
     .cr-career-plan.is-segundo { border-left-color: var(--sage); }
     .cr-career-level { font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); }
     .cr-career-plan-title { font-family: inherit; font-size: 16px; font-weight: 600; margin: 2px 0 0; overflow-wrap: anywhere; display: block; }
+    .cr-comms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
+    .cr-comms-topic { min-width: 0; }
+    .cr-comms-notes { list-style: none; margin: 6px 0 0; padding: 0; }
+    .cr-comms-notes li { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
+    .cr-comms-notes li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px; }
+    .cr-comms-notes li .cr-btn { flex-shrink: 0; min-height: 32px; padding: 2px 6px; opacity: 0.55; }
     .cr-career-text { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; margin: 8px 0 0; overflow-wrap: anywhere; }
     .cr-career-steps { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
     .cr-career-opp { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; padding: 14px 16px; border-bottom: 1px solid var(--line); }
@@ -7075,7 +7081,95 @@ function CareerDriveButton({ hub, save }) {
   );
 }
 
-const CAREER_TABS = [["planos", "Planos"], ["oportunidades", "Oportunidades"], ["checklists", "Checklists de eventos"], ["registros", "Registros"]];
+// Caderno de comunicação de eventos: tópicos com anotações, para guardar o que você sabe.
+function CommsTopicModal({ item, onSave, onClose }) {
+  const [title, setTitle] = useState(item?.title || "");
+  const [text, setText] = useState((item?.notes || []).join("\n"));
+  return (
+    <Modal size="small" title={item ? "Editar tópico" : "Novo tópico"} onClose={onClose}>
+      <div className="cr-field"><label className="cr-label">Tópico</label>
+        <input className="cr-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Feiras, Webinars, Lançamentos" autoFocus /></div>
+      <div className="cr-field"><label className="cr-label">Anotações (uma por linha)</label>
+        <textarea className="cr-textarea" style={{ minHeight: 220 }} value={text} onChange={(e) => setText(e.target.value)} /></div>
+      <div className="cr-row" style={{ justifyContent: "flex-end", gap: 8 }}>
+        <button className="cr-btn" onClick={onClose}>Cancelar</button>
+        <button className="cr-btn primary" disabled={!title.trim()} onClick={() => onSave({ id: item?.id || uid(), title: title.trim(), notes: text.split("\n").map((l) => l.trim()).filter(Boolean) })}><Check size={14} /> Salvar</button>
+      </div>
+    </Modal>
+  );
+}
+
+function CareerComms({ hub, save }) {
+  const guide = hub.commsGuide;
+  const [editing, setEditing] = useState(null); // "new" | tópico
+  const [deleting, setDeleting] = useState(null);
+  const [drafts, setDrafts] = useState({});
+  const [query, setQuery] = useState("");
+  const [deletingNote, setDeletingNote] = useState(null); // { topic, index }
+  const setGuide = (next) => save({ commsGuide: next });
+  const addNote = (topic) => {
+    const text = (drafts[topic.id] || "").trim();
+    if (!text) return;
+    setGuide(guide.map((t) => (t.id === topic.id ? { ...t, notes: [...t.notes, text] } : t)));
+    setDrafts({ ...drafts, [topic.id]: "" });
+  };
+  const removeNote = (topic, index) => setGuide(guide.map((t) => (t.id === topic.id ? { ...t, notes: t.notes.filter((_, i) => i !== index) } : t)));
+  const q = query.trim().toLowerCase();
+  const shown = guide.map((t) => ({ ...t, hits: t.notes.map((note, i) => [note, i]).filter(([note]) => !q || note.toLowerCase().includes(q) || t.title.toLowerCase().includes(q)) }))
+    .filter((t) => !q || t.hits.length);
+  return (
+    <div>
+      <p className="cr-sub" style={{ marginTop: 0 }}>Seu caderno do que você sabe sobre comunicação de eventos. Anote aqui para não perder.</p>
+      <div className="cr-row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+        <input className="cr-input" style={{ flex: "1 1 200px", width: "auto" }} placeholder="Buscar nas anotações" aria-label="Buscar nas anotações" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo tópico</button>
+      </div>
+      {guide.length === 0 && <p className="cr-empty">Nenhum tópico ainda. Crie o primeiro.</p>}
+      {guide.length > 0 && shown.length === 0 && <p className="cr-empty">Nada encontrado com essa busca.</p>}
+      <div className="cr-comms-grid">
+        {shown.map((topic) => (
+          <div className="cr-card cr-comms-topic" key={topic.id}>
+            <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+              <h3 className="cr-career-plan-title" style={{ marginTop: 0 }}>{topic.title}</h3>
+              <div className="cr-row" style={{ gap: 2, flexShrink: 0 }}>
+                <button className="cr-btn ghost" aria-label={`Editar ${topic.title}`} title="Editar tópico" onClick={() => setEditing(topic)}><Pencil size={14} /></button>
+                <button className="cr-btn ghost danger" aria-label={`Excluir ${topic.title}`} title="Excluir tópico" onClick={() => setDeleting(topic)}><Trash2 size={14} /></button>
+              </div>
+            </div>
+            {topic.notes.length === 0 && <p className="cr-sub" style={{ margin: "4px 0 0" }}>Nenhuma anotação ainda.</p>}
+            <ul className="cr-comms-notes">
+              {topic.hits.map(([note, i]) => (
+                <li key={i}>
+                  <span>{note}</span>
+                  <button type="button" className="cr-btn ghost danger" aria-label="Apagar anotação" title="Apagar anotação" onClick={() => setDeletingNote({ topic, index: i })}><X size={13} /></button>
+                </li>
+              ))}
+            </ul>
+            <div className="cr-row" style={{ gap: 6, marginTop: 8 }}>
+              <input className="cr-input" style={{ flex: 1, width: "auto", minWidth: 0 }} placeholder="Nova anotação" aria-label={`Nova anotação em ${topic.title}`}
+                value={drafts[topic.id] || ""} onChange={(e) => setDrafts({ ...drafts, [topic.id]: e.target.value })}
+                onKeyDown={(e) => { if (e.key === "Enter") addNote(topic); }} />
+              <button className="cr-btn" aria-label="Adicionar anotação" disabled={!(drafts[topic.id] || "").trim()} onClick={() => addNote(topic)}><Plus size={14} /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {editing && <CommsTopicModal item={editing === "new" ? null : editing}
+        onSave={(topic) => { setGuide(guide.some((t) => t.id === topic.id) ? guide.map((t) => (t.id === topic.id ? topic : t)) : [...guide, topic]); setEditing(null); }}
+        onClose={() => setEditing(null)} />}
+      {deleting && (
+        <ConfirmModal title="Excluir tópico?" message={`"${deleting.title}" e as ${deleting.notes.length} anotações dele saem do caderno.`}
+          onCancel={() => setDeleting(null)} onConfirm={() => { setGuide(guide.filter((t) => t.id !== deleting.id)); setDeleting(null); }} />
+      )}
+      {deletingNote && (
+        <ConfirmModal title="Apagar anotação?" message={`"${deletingNote.topic.notes[deletingNote.index]}"`}
+          onCancel={() => setDeletingNote(null)} onConfirm={() => { removeNote(deletingNote.topic, deletingNote.index); setDeletingNote(null); }} />
+      )}
+    </div>
+  );
+}
+
+const CAREER_TABS = [["planos", "Planos"], ["oportunidades", "Oportunidades"], ["checklists", "Checklists de eventos"], ["comunicacao", "Comunicação de eventos"], ["registros", "Registros"]];
 
 function CareerView({ career, setCareer, careerHub, setCareerHub }) {
   const ctx = useContext(ListsContext);
@@ -7094,7 +7188,7 @@ function CareerView({ career, setCareer, careerHub, setCareerHub }) {
         <div>
           <h1 className="cr-h1 cr-serif">Carreira</h1>
           <CareerDriveButton hub={hub} save={saveHub} />
-          <p className="cr-sub">Planos, oportunidades, checklists de eventos e seus registros.</p>
+          <p className="cr-sub">Planos, oportunidades, checklists e comunicação de eventos e seus registros.</p>
         </div>
         {section === "registros" && (
           <div className="cr-row" style={{ flexWrap: "wrap" }}>
@@ -7110,6 +7204,7 @@ function CareerView({ career, setCareer, careerHub, setCareerHub }) {
       {section === "planos" && <CareerPlans hub={hub} save={saveHub} onShowOpportunities={(id) => { setPlanFilter(id); setSection("oportunidades"); }} />}
       {section === "oportunidades" && <CareerOpportunities hub={hub} save={saveHub} planFilter={planFilter} setPlanFilter={setPlanFilter} />}
       {section === "checklists" && <CareerChecklists hub={hub} save={saveHub} />}
+      {section === "comunicacao" && <CareerComms hub={hub} save={saveHub} />}
       {section === "registros" && career.length === 0 && <p className="cr-empty">Nada registrado ainda.</p>}
       {section === "registros" && [...getList("careerType").map((t) => t.id), ...Array.from(new Set(career.map((c) => c.type).filter((t) => t && !getList("careerType").some((x) => x.id === t))))].map((typeId) => {
         const items = career.filter((c) => c.type === typeId);

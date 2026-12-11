@@ -17,7 +17,7 @@ describe("carreira: dados iniciais", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("mantém o que já foi salvo", () => {
-    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
+    const saved = { plans: [{ id: "x", title: "Meu", level: "b" }], opportunities: [], checklists: [], commsGuide: [{ id: "c", title: "T", notes: ["n"] }], driveLink: "https://drive", templatesVersion: TEMPLATES_VERSION };
     expect(normalizeCareerHub(saved)).toEqual(saved);
   });
 });
@@ -399,5 +399,26 @@ describe("v7: peças e estruturas do local", () => {
     const t = defaultCareerHub().checklists.find((c) => c.id === "almier").sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
     expect(t).toMatch(/ficha de palco/i);
     expect(t).toMatch(/testeira/i);
+  });
+});
+
+describe("comunicação de eventos (caderno)", () => {
+  it("vem preenchido com os tópicos do que já foi passado", () => {
+    const g = defaultCareerHub().commsGuide;
+    const titles = g.map((t) => t.title);
+    expect(titles).toEqual(["Antes: divulgação e régua", "Durante o evento", "Comunicação visual (o que o participante vê)", "Peças e estruturas do local", "Depois do evento", "Minhas lições aprendidas"]);
+    const all = g.flatMap((t) => t.notes).join("\n");
+    for (const w of [/sorteio/i, /ficha de palco/i, /backdrop/i, /template de PPT/i, /lounge/i]) expect(all).toMatch(w);
+    expect(new Set(g.map((t) => t.id)).size).toBe(g.length);
+  });
+  it("hub salvo sem o caderno ganha o caderno padrão; caderno salvo é mantido como está", () => {
+    expect(normalizeCareerHub({ plans: [], opportunities: [], checklists: [] }).commsGuide.length).toBe(6);
+    const mine = [{ id: "x", title: "Meu tópico", notes: ["anotação"] }];
+    expect(normalizeCareerHub({ plans: [], opportunities: [], checklists: [], commsGuide: mine }).commsGuide).toEqual(mine);
+    expect(normalizeCareerHub({ plans: [], opportunities: [], checklists: [], commsGuide: [] }).commsGuide).toEqual([]);
+  });
+  it("tópico com dados ruins vira formato válido", () => {
+    const out = normalizeCareerHub({ commsGuide: [{ id: "a", title: "T", notes: "nada" }, null] }).commsGuide;
+    expect(out).toEqual([{ id: "a", title: "T", notes: [] }]);
   });
 });
