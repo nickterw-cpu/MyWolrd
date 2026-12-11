@@ -15,6 +15,7 @@ import {
   OPPORTUNITY_STATUSES, OPPORTUNITY_TYPES, PLAN_LEVELS, addChecklistItem, checklistProgress, daysUntil, normalizeCareerHub, removeChecklistItem,
   resetChecklist, sortOpportunities, toggleChecklistItem, EVENT_FORMATS, checklistMatchesFormat, filterChecklistByFormat, checklistsForExport,
 } from "./src/lib/careerHub.js";
+import { careerDeepLink } from "./src/lib/deepLink.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -14159,6 +14160,15 @@ function tabFromHash(hash) {
   let route = hash.replace(/^#\/?/, "");
   try { route = decodeURIComponent(route); } catch { /* Use the literal route if it is malformed. */ }
   if (route.startsWith("pagina-")) return `page:${route.slice("pagina-".length)}`;
+  const careerLink = careerDeepLink(route);
+  if (careerLink) {
+    // Link direto (ex.: #/carreira/playbook/comunicacao): guarda a subaba que a Carreira deve abrir.
+    try {
+      localStorage.setItem("central:career-tab", careerLink.section);
+      if (careerLink.playbookTab) localStorage.setItem("central:playbook-tab", careerLink.playbookTab);
+    } catch { /* sem armazenamento local */ }
+    return "career";
+  }
   return ROUTE_TABS[route] || route || "dashboard";
 }
 
@@ -14175,6 +14185,7 @@ export default function App({ onSignOut }) {
     if (window.location.hash !== nextHash) window.history.pushState(null, "", nextHash);
   }, []);
   const [originTarget, setOriginTarget] = useState(null);
+  const [careerLinkKey, setCareerLinkKey] = useState(0);
   // Atalho do Dashboard para Planejamento > Rotina > Treino semanal
   const [routinesView, setRoutinesView] = useState("");
   const openTraining = useCallback(() => { setRoutinesView("treino"); setTab("routines"); }, [setTab]);
@@ -14514,7 +14525,10 @@ export default function App({ onSignOut }) {
   useEffect(() => { loadAllData(); }, [loadAllData]);
 
   useEffect(() => {
-    const onHashChange = () => setTabState(tabFromHash(window.location.hash));
+    const onHashChange = () => {
+      setTabState(tabFromHash(window.location.hash));
+      if (/^#\/?carreira\/./.test(window.location.hash)) setCareerLinkKey((k) => k + 1);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
@@ -14946,7 +14960,7 @@ export default function App({ onSignOut }) {
         {tab === "habits" && <HabitsView habits={habits} setHabits={setHabits} areas={areas} />}
         {tab === "finance" && <FinanceView finance={finance} setFinance={setFinance} shopping={shopping} setShopping={setShopping} beauty={beauty} setBeauty={setBeauty} hobbies={hobbies} setHobbies={setHobbies} accounts={accounts} setAccounts={setAccounts} cards={cards} setCards={setCards} settings={settings} setSettings={setSettings} investments={investments} setInvestments={setInvestments} goTo={setTab} onOrigin={navigateToOrigin} originTarget={originTarget} clearOriginTarget={clearOriginTarget} />}
         {tab === "study" && <StudyView study={study} setStudy={setStudy} studyAreas={studyAreas} setStudyAreas={setStudyAreas} />}
-        {tab === "career" && <CareerView career={career} setCareer={setCareer} careerHub={careerHub} setCareerHub={setCareerHub} />}
+        {tab === "career" && <CareerView key={careerLinkKey} career={career} setCareer={setCareer} careerHub={careerHub} setCareerHub={setCareerHub} />}
         {tab === "beauty" && <BeautyView beauty={beauty} setBeauty={setBeauty} finance={finance} setFinance={setFinance} cards={cards} setCards={setCards} accounts={accounts}
           onOpenFinanceEntry={(entry) => navigateToOrigin({ type: "financeEdit", sourceId: entry.id })} places={places} setPlaces={setPlaces} settings={settings} setSettings={setSettings} originTarget={originTarget} clearOriginTarget={clearOriginTarget} />}
         {tab === "selfcare" && <SelfCareView selfcare={selfcare} setSelfcare={setSelfcare} />}
