@@ -355,3 +355,28 @@ describe("v5: comunicação durante o evento", () => {
     expect(out.checklists.find((c) => c.id === "geral").sections[0].items[0].done).toBe(true);
   });
 });
+
+describe("v6: comunicação visual (tudo o que o participante vê)", () => {
+  it("o geral tem a seção 6.5 logo depois da 6.4, com backdrop, PPT e telas", () => {
+    const geral = defaultCareerHub().checklists.find((c) => c.id === "geral");
+    const titles = geral.sections.map((s) => s.title);
+    const i = titles.indexOf("6.5 Comunicação visual: tudo o que o participante vê");
+    expect(i).toBe(titles.indexOf("6.4 Comunicação durante o evento") + 1);
+    const t = geral.sections[i].items.map((x) => x.text).join("\n");
+    for (const w of [/backdrop/i, /PPT/, /crachá/i, /lower thirds|tarjas/i, /fundo virtual/i]) expect(t).toMatch(w);
+  });
+  it("backdrop só em presencial e fundo virtual só em online", () => {
+    const geral = defaultCareerHub().checklists.find((c) => c.id === "geral");
+    const sec = (f) => filterChecklistByFormat(geral, f).sections.find((s) => s.title.startsWith("6.5")).items.map((x) => x.text).join("\n");
+    expect(sec("online")).not.toMatch(/backdrop/i);
+    expect(sec("online")).toMatch(/fundo virtual/i);
+    expect(sec("presencial")).toMatch(/backdrop/i);
+    expect(sec("presencial")).not.toMatch(/fundo virtual/i);
+  });
+  it("a Omie ganha template de PPT e backdrop", () => {
+    const omie = defaultCareerHub().checklists.find((c) => c.id === "almier");
+    const t = omie.sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
+    expect(t).toMatch(/template de PPT/i);
+    expect(t).toMatch(/backdrop/i);
+  });
+});

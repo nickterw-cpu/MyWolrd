@@ -29,6 +29,8 @@ const n3 = (text) => n(text, 3);
 const nsec3 = (title, items) => nsec(title, items, 3);
 // Versão 5 (comunicação durante o evento, dez/2026).
 const n5 = (text) => n(text, 5);
+// Versão 6 (comunicação visual: tudo o que o participante vê).
+const n6 = (text) => n(text, 6);
 
 const GERAL = [
   sec("1. Briefing e definição", [
@@ -196,6 +198,27 @@ const GERAL = [
     "Deixar as peças do dia aprovadas e agendadas antes do evento; definir quem dispara e quem aprova no dia",
     "Alinhar com o social o que é cobertura (redes) e o que é aviso (CRM), para não repetir mensagens",
   ], 5),
+  nsec("6.5 Comunicação visual: tudo o que o participante vê", [
+    "Mapear a jornada do participante (da inscrição à saída) e listar a peça de cada ponto de contato",
+    "Todas as peças com a mesma identidade do evento (KV, cores, fontes, logos e hashtag)",
+    "Planilha de peças: formato, medida, sangria, prazo, fornecedor, quem aprova e status de cada uma",
+    "Template de PPT do evento para os palestrantes (capa, divisórias e encerramento), com prazo para devolverem",
+    "Revisar e padronizar os PPTs recebidos (marca, fontes, ortografia) e montar uma versão final única",
+    "Slides de abertura, intervalo (\"voltamos em X minutos\"), patrocinadores, QR code da pesquisa e encerramento",
+    "Tarjas (lower thirds) com nome e cargo dos palestrantes",
+    P("Backdrop e painel de fotos (logo, hashtag, medida e lugar onde vai ficar)"),
+    P("Telão / LED do palco: arquivos no formato e na resolução certos, testados no local"),
+    P("Crachás e credenciais com layout por tipo de acesso (participante, staff, imprensa, VIP)"),
+    P("Placas de cada espaço com a programação (auditório, salas, lounge, stand)"),
+    P("Roll-ups, totens, adesivos de chão e envelopamento do stand"),
+    P("Peças de mesa e balcão: cardápio, Wi-Fi, QR codes (pesquisa, cadastro, redes) e displays"),
+    P("Programação impressa ou QR code com a agenda do evento"),
+    P("Identificação do staff (camiseta, crachá ou botton)"),
+    P("Brindes, sacolas e embalagens com a identidade do evento"),
+    O("Fundo virtual, tela de espera e banner da plataforma (Zoom, YouTube, Sympla)"),
+    "Certificado, e-mails e página do evento com a mesma identidade",
+    P("Conferir no local, antes de abrir, cada peça instalada (posição, leitura de longe, luz, erros)"),
+  ], 6),
   sec("7. Semana do evento", [
     "Confirmações finais (fornecedores, horários, lista de convidados e VIPs)",
     n("Confirmar horário de chegada de atrações e palestrantes"),
@@ -347,6 +370,9 @@ const ALMIER = [
     n5("Comunicar o sorteio (como participar, horário, local e regulamento) e depois os ganhadores"),
     n5("Comunicar o que tem no stand / evento que vale a visita (novidades, cupom, ativações, brindes)"),
     n5("Peças do dia aprovadas e agendadas antes; combinar quem dispara no dia"),
+    n6("Template de PPT Omie para os palestrantes e revisão dos PPTs recebidos antes do evento"),
+    n6("Slides de abertura, intervalo e encerramento e tarjas com nome dos palestrantes"),
+    P(n6("Backdrop / painel de fotos, crachás, placas e telas do stand com o KV do evento")),
   ]),
   P(nsec3("Logística (CLI)", [
     "Identificar o prazo mínimo (SLA): 25 dias para evento do calendário oficial, 20 dias se tiver manuseio ou montagem de kits, 15 dias para volumes prontos",
@@ -677,7 +703,7 @@ function mergeNewTemplateItems(saved, template, fromVersion) {
   return { ...saved, sections };
 }
 
-export const TEMPLATES_VERSION = 5;
+export const TEMPLATES_VERSION = 6;
 
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();
