@@ -16,7 +16,7 @@ import {
   resetChecklist, sortOpportunities, toggleChecklistItem, EVENT_FORMATS, checklistMatchesFormat, filterChecklistByFormat, checklistsForExport,
 } from "./src/lib/careerHub.js";
 import { careerDeepLink } from "./src/lib/deepLink.js";
-import { addAgendaRoutines } from "./src/lib/agendaImport.js";
+import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -1429,7 +1429,7 @@ const DEFAULT_SETTINGS = {
 const STRUCTURE_MIGRATION_FLAG_KEY = "central:structure-migration-v1";
 const PROC_WISHLIST_MIGRATION_FLAG_KEY = "central:proc-wishlist-migration-v1";
 const PERSONALDEV_MIGRATION_FLAG_KEY = "central:personaldev-migration-v1";
-const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v1";
+const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v2";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -14403,9 +14403,10 @@ export default function App({ onSignOut }) {
         finalVision = dropDemo(finalVision, KEYS.vision); finalJournal = dropDemo(finalJournal, KEYS.journal); finalShopping = dropDemo(finalShopping, KEYS.shopping);
         finalHouse = dropDemo(finalHouse, KEYS.house);
       }
-      // Agenda completa da semana: entra uma vez em Planejamento > Rotinas, junto do que já existe
+      // Agenda completa da semana (v2: sexta presencial, sábado sem trabalho, domingo de descanso):
+      // troca uma vez as rotinas da agenda em Planejamento > Rotinas, sem mexer nas outras
       if (!agendaFlag) {
-        const ag = addAgendaRoutines(finalRoutines);
+        const ag = updateAgendaRoutines(finalRoutines);
         if (ag.changed) { finalRoutines = ag.routines; bg(storageSet(KEYS.routines, finalRoutines)); }
         bg(storageSet(AGENDA_IMPORT_FLAG_KEY, true));
       }
