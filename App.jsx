@@ -16,6 +16,7 @@ import {
   resetChecklist, sortOpportunities, toggleChecklistItem, EVENT_FORMATS, checklistMatchesFormat, filterChecklistByFormat, checklistsForExport,
 } from "./src/lib/careerHub.js";
 import { careerDeepLink } from "./src/lib/deepLink.js";
+import { addAgendaRoutines } from "./src/lib/agendaImport.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -1428,6 +1429,7 @@ const DEFAULT_SETTINGS = {
 const STRUCTURE_MIGRATION_FLAG_KEY = "central:structure-migration-v1";
 const PROC_WISHLIST_MIGRATION_FLAG_KEY = "central:proc-wishlist-migration-v1";
 const PERSONALDEV_MIGRATION_FLAG_KEY = "central:personaldev-migration-v1";
+const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v1";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -14257,7 +14259,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -14296,6 +14298,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(KEYS.fitnessMedia, null), null),
         withTimeout(storageGet(KEYS.wardrobe, null), null),
         withTimeout(storageGet(KEYS.careerHub, null), null),
+        withTimeout(storageGet(AGENDA_IMPORT_FLAG_KEY, false), false),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -14399,6 +14402,12 @@ export default function App({ onSignOut }) {
         finalCareer = dropDemo(finalCareer, KEYS.career); finalRoutines = dropDemo(finalRoutines, KEYS.routines); finalBeauty = dropDemo(finalBeauty, KEYS.beauty);
         finalVision = dropDemo(finalVision, KEYS.vision); finalJournal = dropDemo(finalJournal, KEYS.journal); finalShopping = dropDemo(finalShopping, KEYS.shopping);
         finalHouse = dropDemo(finalHouse, KEYS.house);
+      }
+      // Agenda completa da semana: entra uma vez em Planejamento > Rotinas, junto do que já existe
+      if (!agendaFlag) {
+        const ag = addAgendaRoutines(finalRoutines);
+        if (ag.changed) { finalRoutines = ag.routines; bg(storageSet(KEYS.routines, finalRoutines)); }
+        bg(storageSet(AGENDA_IMPORT_FLAG_KEY, true));
       }
       // Estudos: cada assunto vira uma área e os cursos ficam dentro dela
       let finalStudyAreas = sar || [];
