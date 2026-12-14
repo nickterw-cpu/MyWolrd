@@ -19,7 +19,7 @@ import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
-  WARDROBE_CARE, WARDROBE_CATEGORIES, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
+  WARDROBE_CARE, WARDROBE_CATEGORIES, albumsWithPiece, setPieceAlbums, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceTitle, referencedPhotoIds, removeLook, removePiece,
   searchPieces, setDayEntry, toggleInList, parseWardrobeImport, piecesToImport, mergeImportedPieces, dropWheringOriginals, importPhotoSources, stripWheringNotes, cleanWheringNotes, placeAfter,
 } from "./src/lib/wardrobe.js";
@@ -1808,6 +1808,8 @@ const GlobalStyle = () => (
     .cr-ward-photo.is-contain { object-fit: contain; aspect-ratio: auto; background: transparent; border: none; padding: 0; border-radius: 6px; }
     .cr-ward-photo.is-contain.is-empty { aspect-ratio: 4 / 5; background: #EFE8DE; }
     .cr-ward-card.is-selected .cr-ward-photo, .cr-ward-look-card.is-selected .cr-look-canvas { outline: 3px solid var(--clay); outline-offset: -3px; }
+    .cr-ward-card.is-elsewhere .cr-ward-photo { opacity: 0.45; }
+    .cr-ward-elsewhere { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.3; color: var(--ink-soft); overflow-wrap: anywhere; }
     .cr-ward-card-title { font-size: 13.5px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
     .cr-ward-card-sub { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
     .cr-ward-fav, .cr-ward-check {
@@ -13305,7 +13307,7 @@ function CareSymbol({ label, size = 20 }) {
   if (!id) return null;
   const parts = {
     maquina: [TUB], 30: [TUB], 40: [TUB], mao: [TUB, "M10.5 15 V10.5 a1 1 0 0 1 2 0 V13 M12.5 12 a1 1 0 0 1 2 0 v2.5 M10.5 13.5 L9.4 12.6 a0.9 0.9 0 0 0 -1.3 1.2 L10.6 17"],
-    naolavar: [TUB, CROSS], alvejante: ["M12 3.5 L21.5 20 H2.5 Z"], semalvejante: ["M12 3.5 L21.5 20 H2.5 Z", CROSS],
+    semmolho: [TUB, "M9.5 11.5 L14.5 16.5 M14.5 11.5 L9.5 16.5"], naolavar: [TUB, CROSS], alvejante: ["M12 3.5 L21.5 20 H2.5 Z"], semalvejante: ["M12 3.5 L21.5 20 H2.5 Z", CROSS],
     natural: ["M4 4 H20 V20 H4 Z", "M4 8 Q12 14 20 8"], secadora: ["M4 4 H20 V20 H4 Z", "M12 7 a5 5 0 1 0 0.01 0"],
     semsecadora: ["M4 4 H20 V20 H4 Z", "M12 7 a5 5 0 1 0 0.01 0", CROSS], passar: [IRON], ferrobaixo: [IRON], naopassar: [IRON, CROSS],
     aseco: ["M12 4 a8 8 0 1 0 0.01 0"], naoaseco: ["M12 4 a8 8 0 1 0 0.01 0", CROSS],
@@ -13431,15 +13433,17 @@ function PiecePhoto({ piece, photos, className = "" }) {
 }
 
 // Card da peça: só a foto, a loja, o link da loja e os botões favoritar / editar / excluir.
-function PieceCard({ piece, photos, onOpen, onFavorite, onEdit, onDelete, selected, selectable }) {
+function PieceCard({ piece, photos, onOpen, onFavorite, onEdit, onDelete, selected, selectable, elsewhere }) {
   const label = piece.store || pieceTitle(piece);
+  const faded = !!elsewhere?.length && !selected;
   return (
-    <div className={`cr-ward-card ${selected ? "is-selected" : ""}`}>
+    <div className={`cr-ward-card ${selected ? "is-selected" : ""} ${faded ? "is-elsewhere" : ""}`}>
       <button type="button" className="cr-ward-card-open" onClick={onOpen} aria-pressed={selectable ? !!selected : undefined}
         aria-label={selectable ? `${selected ? "Desmarcar" : "Escolher"} ${label}` : `Abrir peça${piece.store ? ` da ${piece.store}` : ""}`}>
         <PiecePhoto piece={piece} photos={photos} />
       </button>
       {selectable && selected && <span className="cr-ward-check" aria-hidden="true"><Check size={14} /></span>}
+      {selectable && elsewhere?.length > 0 && <span className="cr-ward-elsewhere" title={`Já está em: ${elsewhere.join(", ")}`}>Já em: {elsewhere.join(", ")}</span>}
       {onFavorite && (
         <button type="button" className={`cr-ward-fav ${piece.favorite ? "is-on" : ""}`} aria-pressed={piece.favorite}
           aria-label={piece.favorite ? "Tirar dos favoritos" : "Favoritar"} title={piece.favorite ? "Tirar dos favoritos" : "Favoritar"}
@@ -13475,19 +13479,20 @@ function PieceGrid({ pieces, photos, onOpen, onFavorite, onEdit, onDelete }) {
 }
 
 // Escolher peças (álbum ou look): busca e marcação de várias.
-function PiecePickerModal({ title = "Peças do armário", pieces, photos, initial = [], onDone, onClose }) {
+function PiecePickerModal({ title = "Peças do armário", pieces, photos, initial = [], onDone, onClose, elsewhereOf }) {
   const [chosen, setChosen] = useState(initial);
   const [query, setQuery] = useState("");
   const list = searchPieces(pieces, query);
   return (
     <Modal size="small" title={title} onClose={onClose}>
       <p className="cr-sub" style={{ margin: "-6px 0 10px" }}>{chosen.length === 1 ? "1 selecionada" : `${chosen.length} selecionadas`}</p>
+      {elsewhereOf && <p className="cr-sub" style={{ margin: "-4px 0 10px", fontSize: 12.5 }}>Peças mais clarinhas já estão em outro álbum; você pode escolher mesmo assim.</p>}
       <input className="cr-input" placeholder="Buscar peça" aria-label="Buscar peças" value={query} onChange={(e) => setQuery(e.target.value)} style={{ marginBottom: 12 }} />
       {pieces.length === 0 && <p className="cr-empty">Cadastre peças no armário primeiro.</p>}
       <div className="cr-ward-grid is-picker">
         {list.map((piece) => (
           <PieceCard key={piece.id} piece={piece} photos={photos} selectable selected={chosen.includes(piece.id)}
-            onOpen={() => setChosen(toggleInList(chosen, piece.id))} />
+            elsewhere={elsewhereOf ? elsewhereOf(piece.id) : null} onOpen={() => setChosen(toggleInList(chosen, piece.id))} />
         ))}
       </div>
       <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 14 }} onClick={() => onDone(chosen)}>Concluir seleção</button>
@@ -13529,8 +13534,9 @@ function StoresEditorModal({ stores, onSave, onClose }) {
   );
 }
 
-function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose }) {
+function PieceFormModal({ item, stores, photos, albums = [], onSave, onSaveStores, onClose }) {
   const [form, setForm] = useState(() => normalizePiece(item || { category: "Blusas" }));
+  const [albumIds, setAlbumIds] = useState(() => (item?.id ? albumsWithPiece(albums, item.id).map((a) => a.id) : []));
   // fotos: as já guardadas (id) e as novas (src) até salvar
   const [pics, setPics] = useState(() => (item?.photos || []).map((id) => ({ id, src: photos[id] })).filter((p) => p.src));
   const [newStore, setNewStore] = useState(null);
@@ -13551,7 +13557,7 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
   };
   const submit = async () => {
     setSaving(true);
-    try { await onSave(form, pics); } finally { setSaving(false); }
+    try { await onSave(form, pics, albumIds); } finally { setSaving(false); }
   };
   return (
     <Modal title={item ? "Editar peça" : "Nova peça"} onClose={onClose}>
@@ -13603,6 +13609,11 @@ function PieceFormModal({ item, stores, photos, onSave, onSaveStores, onClose })
         <div style={{ flex: "1 1 160px" }}>{field("Preço", <input className="cr-input" inputMode="decimal" value={form.price} onChange={(e) => set({ price: e.target.value })} placeholder="R$" />, "opcional")}</div>
         <div style={{ flex: "1 1 160px" }}>{field("Data da compra", <input className="cr-input" type="date" value={form.purchaseDate} onChange={(e) => set({ purchaseDate: e.target.value })} />, "opcional")}</div>
       </div>
+      {field("Álbuns (coleções)", albums.length === 0
+        ? <p className="cr-sub" style={{ margin: 0, fontSize: 13 }}>Você ainda não criou álbuns. Crie na aba Álbuns (trabalho, sair, viagem…).</p>
+        : <WardrobeChips label="Álbuns (coleções)" multiple options={albums.map((a) => a.name)}
+            value={albums.filter((a) => albumIds.includes(a.id)).map((a) => a.name)}
+            onChange={(names) => setAlbumIds(albums.filter((a) => names.includes(a.name)).map((a) => a.id))} />, "pode ficar em mais de um")}
       {field("Cuidados", <WardrobeChips label="Cuidados" multiple options={WARDROBE_CARE.map(([, label]) => label)} value={form.care} onChange={(care) => set({ care })} icon={(label) => <CareSymbol label={label} />} />, "símbolos da etiqueta")}
       <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={saving} onClick={submit}>
         <Check size={15} /> {saving ? "Salvando…" : "Salvar peça"}
@@ -13859,7 +13870,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
     stores: next,
     pieces: Object.keys(renames).length ? pieces.map((p) => (renames[p.store] ? { ...p, store: renames[p.store] } : p)) : pieces,
   });
-  const savePiece = async (form, pics) => {
+  const savePiece = async (form, pics, albumIds) => {
     const kept = pics.filter((p) => p.id).map((p) => p.id);
     const added = await savePhotos(pics.filter((p) => !p.id).map((p) => p.src));
     if (added === null) return; // falhou: a janela continua aberta
@@ -13867,7 +13878,8 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
     const removed = (editing !== "new" && editing ? editing.photos : []).filter((id) => !kept.includes(id));
     const piece = { ...normalizePiece(form), photos: order, id: form.id || uid(), createdAt: form.createdAt || new Date().toISOString() };
     const exists = pieces.some((p) => p.id === piece.id);
-    setWardrobe({ ...wardrobe, pieces: exists ? pieces.map((p) => (p.id === piece.id ? piece : p)) : [piece, ...pieces] });
+    setWardrobe({ ...wardrobe, pieces: exists ? pieces.map((p) => (p.id === piece.id ? piece : p)) : [piece, ...pieces],
+      albums: albumIds ? setPieceAlbums(albums, piece.id, albumIds) : albums });
     if (removed.length) deletePhotos(removed);
     setEditing(null);
     if (exists) setViewingId(piece.id);
@@ -14074,7 +14086,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
         </>
       )}
 
-      {editing && <PieceFormModal item={editing === "new" ? null : editing} stores={stores} photos={photos} onSave={savePiece} onSaveStores={saveStores} onClose={() => setEditing(null)} />}
+      {editing && <PieceFormModal item={editing === "new" ? null : editing} stores={stores} photos={photos} albums={albums} onSave={savePiece} onSaveStores={saveStores} onClose={() => setEditing(null)} />}
       {viewing && !editing && (
         <PieceDetailModal piece={viewing} photos={photos} albums={albums} looks={looks} onFavorite={toggleFavorite}
           onEdit={() => setEditing(viewing)} onDelete={() => setConfirmDelete(viewing)} onClose={() => setViewingId(null)} />
@@ -14101,6 +14113,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
             ))}
           </div>
           {albumPicking && <PiecePickerModal pieces={pieces} photos={photos} initial={openAlbum.pieceIds} onClose={() => setAlbumPicking(false)}
+            elsewhereOf={(pieceId) => albumsWithPiece(albums, pieceId, openAlbum.id).map((a) => a.name)}
             onDone={(ids) => { save({ albums: albums.map((a) => (a.id === openAlbum.id ? { ...a, pieceIds: ids } : a)) }); setAlbumPicking(false); }} />}
           {renamingAlbum !== null && (
             <Modal size="small" title="Renomear álbum" onClose={() => setRenamingAlbum(null)}>

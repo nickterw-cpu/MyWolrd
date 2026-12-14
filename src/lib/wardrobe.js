@@ -11,7 +11,7 @@ export const WARDROBE_COLORS = [
 ];
 export const WARDROBE_OCCASIONS = ["Dia a dia", "Trabalho", "Festa", "Casual", "Esporte", "Praia", "Inverno", "Eventos"];
 export const WARDROBE_CARE = [
-  ["maquina", "Lavagem na máquina"], ["30", "Máx. 30°C"], ["40", "Máx. 40°C"], ["mao", "Lavagem à mão"], ["naolavar", "Não lavar"],
+  ["maquina", "Lavagem na máquina"], ["30", "Máx. 30°C"], ["40", "Máx. 40°C"], ["mao", "Lavagem à mão"], ["semmolho", "Não deixar de molho"], ["naolavar", "Não lavar"],
   ["alvejante", "Pode usar alvejante"], ["semalvejante", "Não usar alvejante"], ["natural", "Secagem natural"], ["secadora", "Secagem em máquina"],
   ["semsecadora", "Não usar secadora"], ["passar", "Pode passar"], ["ferrobaixo", "Ferro em temp. baixa"], ["naopassar", "Não passar"],
   ["aseco", "Lavagem a seco"], ["naoaseco", "Não lavar a seco"],
@@ -98,6 +98,22 @@ export function removePiece(data, id) {
     },
     photoIds: target ? [...target.photos] : [],
   };
+}
+
+// Álbuns (coleções) em que a peça está, fora o álbum `exceptId`.
+export function albumsWithPiece(albums, pieceId, exceptId) {
+  return arr(albums).filter((a) => a.id !== exceptId && arr(a.pieceIds).includes(pieceId));
+}
+
+// Deixa a peça exatamente nos álbuns de `albumIds`: entra no fim dos que faltam e sai dos outros.
+// Uma peça pode estar em vários álbuns ao mesmo tempo.
+export function setPieceAlbums(albums, pieceId, albumIds) {
+  const want = new Set(arr(albumIds));
+  return arr(albums).map((a) => {
+    const has = arr(a.pieceIds).includes(pieceId);
+    if (want.has(a.id) === has) return a;
+    return { ...a, pieceIds: has ? a.pieceIds.filter((x) => x !== pieceId) : [...arr(a.pieceIds), pieceId] };
+  });
 }
 
 export function removeLook(data, id) {

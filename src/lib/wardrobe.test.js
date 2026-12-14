@@ -207,3 +207,28 @@ describe("ordem do menu", () => {
     expect(placeAfter(["selfcare", "a"], "selfcare", ["wardrobe"])).toEqual(["selfcare", "wardrobe", "a"]); // inclui quem faltava
   });
 });
+
+import { albumsWithPiece, setPieceAlbums, WARDROBE_CARE as CARE_LIST } from "./wardrobe.js";
+
+describe("álbuns (coleções) da peça", () => {
+  const albums = [{ id: "a", name: "Trabalho", pieceIds: ["p1"] }, { id: "b", name: "Sair", pieceIds: [] }, { id: "c", name: "Viagem", pieceIds: ["p1", "p2"] }];
+  it("lista em quais álbuns a peça está, sem contar o álbum aberto", () => {
+    expect(albumsWithPiece(albums, "p1").map((a) => a.name)).toEqual(["Trabalho", "Viagem"]);
+    expect(albumsWithPiece(albums, "p1", "a").map((a) => a.name)).toEqual(["Viagem"]);
+    expect(albumsWithPiece(albums, "p3")).toEqual([]);
+  });
+  it("coloca a peça em vários álbuns e tira dos desmarcados, sem mexer nos outros", () => {
+    const out = setPieceAlbums(albums, "p1", ["b", "c"]);
+    expect(out.map((a) => a.pieceIds)).toEqual([[], ["p1"], ["p1", "p2"]]);
+    expect(out[2]).toBe(albums[2]);
+  });
+  it("peça nova entra no fim do álbum escolhido", () => {
+    expect(setPieceAlbums(albums, "novo", ["c"])[2].pieceIds).toEqual(["p1", "p2", "novo"]);
+  });
+});
+
+describe("cuidados", () => {
+  it("tem a opção Não deixar de molho", () => {
+    expect(CARE_LIST.map(([, l]) => l)).toContain("Não deixar de molho");
+  });
+});
