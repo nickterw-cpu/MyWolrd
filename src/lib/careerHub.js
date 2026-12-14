@@ -34,6 +34,8 @@ const n5 = (text) => n(text, 5);
 const n6 = (text) => n(text, 6);
 // Versão 7 (peças e estruturas do local).
 const n7 = (text) => n(text, 7);
+// Versão 8 (verba total, passagens e hospedagem, pedido das peças e brindes).
+const n8 = (text) => n(text, 8);
 
 const GERAL = [
   sec("1. Briefing e definição", [
@@ -59,12 +61,14 @@ const GERAL = [
     n("Levantar riscos do projeto e o plano B para cada um"),
   ]),
   sec("2. Orçamento e compras", [
+    n8("Consultar e entender a verba total do projeto: quanto é, de onde vem (centro de custo), o que já está comprometido e o que precisa caber nela"),
     "Montar planilha de orçamento (custos fixos, variáveis e reserva de 10% a 15%)",
     n("Confirmar verba aprovada e centro de custo"),
     "Pedir orçamentos e guardar todos no Drive (histórico: geral e por fornecedor)",
     n("Comparar pelo menos 3 orçamentos por item relevante"),
     n("Aprovar o orçamento final com a liderança / cliente"),
     "Abrir pedidos de compra / pagamento (internet, brindes, seguro, taxas, serviços, staff)",
+    P(n8("Compra / reserva de passagens e hospedagem da equipe (quando aplicável): quem viaja, datas, documentos, aprovação e política de viagem da empresa")),
     n("Controlar prazos de pagamento, sinais e notas fiscais"),
     n("Conferir regras de cancelamento e multas antes de assinar"),
     "Definir fontes de receita, se houver (ingressos, lotes, patrocínio)",
@@ -132,6 +136,7 @@ const GERAL = [
   ])),
   sec("6. Comunicação e materiais", [
     n("Definir mensagem principal, tom de voz e hashtag do evento"),
+    n8("Solicitar a criação das peças de comunicação: briefing para a Criação com a lista de peças, formatos, textos e prazos"),
     "Criar identidade visual e artes (peças, stand, telas)",
     n("Aprovar as artes com a área solicitante / marca"),
     "Plano de divulgação (redes, e-mail/CRM, imprensa, mídia paga, influenciadores)",
@@ -234,6 +239,24 @@ const GERAL = [
     P("Pulseira de acesso por tipo de público (participante, VIP, staff, imprensa): cor e quantidade"),
     A("Certificado de participação: arte, texto, carga horária, quem recebe e como vai ser enviado"),
   ], 7),
+  nsec("6.7 Brindes (se tiver)", [
+    "Verificar se o evento vai ter brindes (se não tiver, pular esta parte)",
+    "Consultar o estoque de brindes e materiais que já existe antes de comprar",
+    "Definir para quem é cada brinde (participantes, VIPs, palestrantes, equipe, sorteio) e a quantidade, com uma margem de sobra",
+    "Definir a verba dos brindes dentro da verba total do projeto",
+    "Escolher o tipo de brinde (P, M ou G) e como vai ser entregue (entrada, stand, sorteio, kit)",
+    "Pedir pelo menos 3 orçamentos: preço por unidade, quantidade mínima, prazo de produção e frete",
+    "Aprovar a arte da personalização (logo, cores, posição e tamanho) com a marca",
+    "Fazer o pedido dentro do prazo de produção: papelaria 5–10 dias úteis; personalizados e eletrônicos 10–15; vestuário 15–20; kits 15–25 (+3 a 5 de montagem); sob medida 25–35",
+    "Abrir o pedido de compra / pagamento e lançar na planilha de orçamento",
+    "Kits: providenciar embalagens, sacolas, cartão / tag e combinar quem monta",
+    "Definir onde os brindes vão ser entregues e guardados (endereço, responsável e horário)",
+    "Conferir na entrega: quantidade, qualidade e personalização",
+    P("Levar os brindes até o evento (transporte, quem leva e quando chega)"),
+    O("Online: coletar os endereços e enviar pelos Correios ou transportadora"),
+    "No dia: quem entrega, para quem e as regras (lista, cadastro, sorteio)",
+    "Depois: contar o que sobrou e devolver ao estoque",
+  ], 8),
   sec("7. Semana do evento", [
     "Confirmações finais (fornecedores, horários, lista de convidados e VIPs)",
     n("Confirmar horário de chegada de atrações e palestrantes"),
@@ -342,6 +365,7 @@ const ALMIER = [
     n3("Antes de fechar com o fornecedor: conferir centro de custo, % de utilização, linha orçamentária e saldo do mês"),
     n3("Saldo zerado ou insuficiente: pedir aprovação de remanejamento à liderança (financeiro ou gestão de Eventos) antes de lançar"),
     "Abertura de pipes: internet, brinde, seguro, taxas, serviços, staff e outros",
+    P(n8("Compra / reserva de passagens e hospedagem da equipe (quando aplicável)")),
     n3("Lançar cada contratação na aba Lançamentos no momento da aprovação (nunca no fim do mês): área, responsável, centro de custo, linha orçamentária, mês de pagamento, descrição, projeto, quantidade, valor unitário, razão social, nº Pipefy e observações"),
     n3("Na planilha do evento, item a item: descrição, responsável, fornecedor, observação, quantidade e diárias, Pipefy marcado, nº Pipefy, centro de custo, linha orçamentária e status"),
     n3("Não mexer nas fórmulas (Valor Total, linha TOTAL e abas de orçamento mensal) nem na linha 4 de exemplo"),
@@ -368,6 +392,7 @@ const ALMIER = [
     n3("Certificado de participação (se tiver)"),
   ]),
   nsec3("Comunicação (régua Omie)", [
+    n8("Criar o eKyte para a solicitação das peças (briefing, lista de peças, formatos e prazos)"),
     "Solicitar o KV e apresentar o KV final (Eventos e Branding)",
     "CRM conforme o porte: G – save the date, convite oficial, contagem regressiva, cupom e spoiler das novidades, vídeos; M e P – convite oficial e \"é amanhã!\"",
     "Peças de WhatsApp e CRM: save the date, convite oficial, faltam xx dias, faltam 2 semanas, 1 semana, 3 dias, é amanhã e é hoje",
@@ -793,7 +818,7 @@ function mergeNewTemplateItems(saved, template, fromVersion) {
   return { ...saved, sections };
 }
 
-export const TEMPLATES_VERSION = 7;
+export const TEMPLATES_VERSION = 8;
 
 export function normalizeCareerHub(raw) {
   if (!raw || typeof raw !== "object") return defaultCareerHub();

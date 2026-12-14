@@ -448,3 +448,41 @@ describe("réguas de comunicação no hub", () => {
     expect(out.map((p) => [p.id, p.name])).toEqual([["r1", "Feira"]]);
   });
 });
+
+describe("v8: verba, passagens e hospedagem, peças e brindes", () => {
+  const byId = (hub, id) => hub.checklists.find((c) => c.id === id);
+  const texts = (c) => c.sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
+  it("o geral ganha verba total, passagens/hospedagem, pedido das peças e a seção de brindes", () => {
+    const g = byId(defaultCareerHub(), "geral");
+    const t = texts(g);
+    expect(g.sections.find((s) => s.title === "2. Orçamento e compras").items[0].text).toMatch(/verba total/i);
+    expect(t).toMatch(/passagens e hospedagem/i);
+    expect(t).toMatch(/Solicitar a criação das peças de comunicação/);
+    const titles = g.sections.map((s) => s.title);
+    expect(titles.indexOf("6.7 Brindes (se tiver)")).toBe(titles.indexOf("6.6 Peças e estruturas do local") + 1);
+    expect(g.sections.find((s) => s.title === "6.7 Brindes (se tiver)").items[0].text).toMatch(/Verificar se o evento vai ter brindes/);
+  });
+  it("a Omie ganha o eKyte e passagens/hospedagem", () => {
+    const t = texts(byId(defaultCareerHub(), "almier"));
+    expect(t).toMatch(/eKyte/);
+    expect(t).toMatch(/passagens e hospedagem/i);
+  });
+  it("checklist salvo na v7 recebe os itens novos sem perder marcações", () => {
+    const strip = (hub) => ({ ...hub, templatesVersion: 7, checklists: hub.checklists.map((c) => ({ ...c, sections: c.sections.filter((s) => !/-v8s-/.test(s.id)).map((s) => ({ ...s, items: s.items.filter((i) => !/-v8-/.test(i.id)).map((i, k) => ({ ...i, done: k === 0 })) })) })) });
+    const old = strip(defaultCareerHub());
+    const hub = normalizeCareerHub(old);
+    const fresh = defaultCareerHub();
+    ["geral", "almier"].forEach((id) => {
+      expect(byId(hub, id).sections.map((s) => s.id)).toEqual(byId(fresh, id).sections.map((s) => s.id));
+      expect(byId(hub, id).sections.flatMap((s) => s.items.map((i) => i.id))).toEqual(byId(fresh, id).sections.flatMap((s) => s.items.map((i) => i.id)));
+    });
+    const doneBefore = old.checklists.flatMap((c) => c.sections.flatMap((s) => s.items.filter((i) => i.done).map((i) => i.id)));
+    const doneAfter = hub.checklists.flatMap((c) => c.sections.flatMap((s) => s.items.filter((i) => i.done).map((i) => i.id)));
+    expect(doneAfter).toEqual(doneBefore);
+  });
+  it("no filtro online, passagens/hospedagem saem e o envio pelos Correios fica", () => {
+    const on = texts(filterChecklistByFormat(byId(defaultCareerHub(), "geral"), "online"));
+    expect(on).not.toMatch(/passagens e hospedagem/i);
+    expect(on).toMatch(/Correios/);
+  });
+});
