@@ -8,7 +8,7 @@ describe("carreira: dados iniciais", () => {
   it("começa com os 4 planos, oportunidades e o checklist geral + específicos", () => {
     const hub = normalizeCareerHub(null);
     expect(hub.plans.map((p) => p.level)).toEqual(["principal", "segundo", "b", "b"]);
-    expect(hub.checklists.map((c) => c.id)).toEqual(["geral", "almier", "omie-webcafe", "show", "feira", "ingresso"]);
+    expect(hub.checklists.map((c) => c.id)).toEqual(["geral", "show", "feira", "ingresso"]);
     expect(hub.checklists.find((c) => c.id === "geral").group).toBe("geral");
     expect(hub.opportunities.every((o) => hub.plans.some((p) => p.id === o.planId))).toBe(true);
   });
@@ -57,17 +57,18 @@ describe("oportunidades", () => {
   });
 });
 
-describe("nome Omie", () => {
-  it("o modelo padrão se chama só Omie", () => {
-    const c = defaultCareerHub().checklists.find((x) => x.id === "almier");
-    expect(c.name).toBe("Omie");
+const REMOVED = ["almier", "omie-webcafe"];
+
+describe("checklists da Omie e do WebCafé retirados", () => {
+  it("não vêm mais no modelo padrão", () => {
+    expect(defaultCareerHub().checklists.some((c) => REMOVED.includes(c.id))).toBe(false);
   });
-  it.each(["Almier – feira como expositora", "Omier – feira como expositora"])("corrige '%s' em dados já salvos sem perder marcações", (oldName) => {
-    const saved = defaultCareerHub();
-    saved.checklists = saved.checklists.map((c) => (c.id === "almier" ? { ...c, name: oldName, sections: c.sections.map((s, i) => (i === 0 ? { ...s, items: s.items.map((it, j) => (j === 0 ? { ...it, done: true } : it)) } : s)) } : c));
-    const c = normalizeCareerHub(saved).checklists.find((x) => x.id === "almier");
-    expect(c.name).toBe("Omie");
-    expect(c.sections[0].items[0].done).toBe(true);
+  it("saem dos dados já salvos e o resto fica como estava", () => {
+    const saved = toggleChecklistItem(defaultCareerHub(), "geral", "geral-0-0");
+    saved.checklists = [saved.checklists[0], { id: "almier", name: "Omie", sections: [] }, { id: "omie-webcafe", name: "Omie – WebCafé", sections: [] }, ...saved.checklists.slice(1), { id: "meu", name: "Meu checklist", sections: [] }];
+    const hub = normalizeCareerHub(JSON.parse(JSON.stringify(saved)));
+    expect(hub.checklists.map((c) => c.id)).toEqual(["geral", "show", "feira", "ingresso", "meu"]);
+    expect(hub.checklists[0].sections[0].items.find((i) => i.id === "geral-0-0").done).toBe(true);
   });
 });
 
@@ -148,7 +149,7 @@ describe("versão 3: processos Omie (só adiciona)", () => {
 
   it("nenhum item da versão 2 muda de id, texto ou ordem relativa, em nenhum checklist", () => {
     const hub = defaultCareerHub();
-    for (const [id, secs] of Object.entries(CHECKLISTS_V2)) {
+    for (const [id, secs] of Object.entries(CHECKLISTS_V2).filter(([id]) => !REMOVED.includes(id))) {
       const old = secs.flatMap((s) => s.items);
       const kept = allItems(byId(hub, id)).filter((i) => old.some(([oid]) => oid === i.id)).map((i) => [i.id, i.text]);
       expect(kept).toEqual(old);
@@ -162,17 +163,6 @@ describe("versão 3: processos Omie (só adiciona)", () => {
     const online = g.sections.find((s) => /online/i.test(s.title));
     expect(online).toBeTruthy();
     expect(online.items.map((i) => i.text).join(" ")).toMatch(/grava/i);
-  });
-
-  it("Omie ganha processo, comunicação e logística (CLI) e tem o WebCafé ao lado", () => {
-    const hub = defaultCareerHub();
-    const titles = byId(hub, "almier").sections.map((s) => s.title).join(" | ");
-    expect(titles).toMatch(/Logística/);
-    expect(titles).toMatch(/Comunicação/);
-    expect(allItems(byId(hub, "almier")).length).toBeGreaterThan(70);
-    const wc = byId(hub, "omie-webcafe");
-    expect(wc).toMatchObject({ name: "Omie – WebCafé", group: "especifico" });
-    expect(allItems(wc).length).toBeGreaterThan(40);
   });
 
   it("ids são únicos em todos os checklists", () => {
@@ -190,7 +180,6 @@ describe("versão 3: processos Omie (só adiciona)", () => {
     expect(allItems(byId(hub, "geral")).find((i) => i.id === v2ItemId)).toBeUndefined();
     expect(allItems(byId(hub, "geral")).find((i) => i.id === "geral-0-0").done).toBe(true);
     expect(allItems(byId(hub, "geral"))).toHaveLength(allItems(byId(fresh, "geral")).length - 1);
-    expect(allItems(byId(hub, "almier"))).toHaveLength(allItems(byId(fresh, "almier")).length);
     expect(hub.checklists.map((c) => c.id)).toEqual(fresh.checklists.map((c) => c.id));
     expect(hub.templatesVersion).toBe(TEMPLATES_VERSION);
   });
@@ -204,7 +193,7 @@ describe("versão 4: itens genéricos da Omie no geral (só adiciona)", () => {
 
   it("nenhum item da versão 3 muda de id, texto ou ordem relativa", () => {
     const hub = defaultCareerHub();
-    for (const [id, secs] of Object.entries(CHECKLISTS_V3)) {
+    for (const [id, secs] of Object.entries(CHECKLISTS_V3).filter(([id]) => !REMOVED.includes(id))) {
       const old = secs.flatMap((s) => s.items);
       const kept = allItems(byId(hub, id)).filter((i) => old.some(([oid]) => oid === i.id)).map((i) => [i.id, i.text]);
       expect(kept).toEqual(old);
@@ -267,10 +256,10 @@ describe("filtro por formato (presencial / online / híbrido)", () => {
 
   it("quais checklists aparecem em cada formato", () => {
     const ids = (f) => hub.checklists.filter((c) => checklistMatchesFormat(c, f)).map((c) => c.id);
-    expect(ids("todos")).toEqual(["geral", "almier", "omie-webcafe", "show", "feira", "ingresso"]);
-    expect(ids("online")).toEqual(["geral", "almier", "omie-webcafe"]);
-    expect(ids("presencial")).toEqual(["geral", "almier", "show", "feira", "ingresso"]);
-    expect(ids("hibrido")).toEqual(["geral", "almier", "omie-webcafe", "show", "feira", "ingresso"]);
+    expect(ids("todos")).toEqual(["geral", "show", "feira", "ingresso"]);
+    expect(ids("online")).toEqual(["geral"]);
+    expect(ids("presencial")).toEqual(["geral", "show", "feira", "ingresso"]);
+    expect(ids("hibrido")).toEqual(["geral", "show", "feira", "ingresso"]);
   });
 });
 
@@ -279,7 +268,7 @@ describe("dados para exportar em Excel", () => {
 
   it("uma planilha por checklist visível no filtro, com fase, item, status e formato", () => {
     const data = checklistsForExport(hub.checklists, "online");
-    expect(data.map((d) => d.name)).toEqual(["Checklist geral de eventos", "Omie", "Omie – WebCafé"]);
+    expect(data.map((d) => d.name)).toEqual(["Checklist geral de eventos"]);
     const geral = data[0];
     expect(geral.rows[0]).toMatchObject({ n: 1, phase: "1. Briefing e definição" });
     const done = geral.rows.find((r) => r.text === "Reunião de briefing com a área solicitante / cliente");
@@ -292,7 +281,7 @@ describe("dados para exportar em Excel", () => {
 
   it("sem filtro traz tudo, inclusive o que é só presencial", () => {
     const data = checklistsForExport(hub.checklists, "todos");
-    expect(data).toHaveLength(6);
+    expect(data).toHaveLength(4);
     expect(data[0].rows.some((r) => r.format === "Presencial")).toBe(true);
     expect(data[0].rows).toHaveLength(hub.checklists[0].sections.reduce((a, s) => a + s.items.length, 0));
   });
@@ -339,10 +328,6 @@ describe("v5: comunicação durante o evento", () => {
     expect(t).toMatch(/mais de um dia/i);
     expect(t).toMatch(/lounge/i);
   });
-  it("a Omie também ganha os itens de comunicação durante o evento", () => {
-    const omie = defaultCareerHub().checklists.find((c) => c.id === "almier");
-    expect(texts(omie)).toMatch(/sorteio/i);
-  });
   it("dados salvos na v4 recebem os itens novos sem perder marcações", () => {
     const full = defaultCareerHub();
     const saved = strip(full);
@@ -373,12 +358,6 @@ describe("v6: comunicação visual (tudo o que o participante vê)", () => {
     expect(sec("presencial")).toMatch(/backdrop/i);
     expect(sec("presencial")).not.toMatch(/fundo virtual/i);
   });
-  it("a Omie ganha template de PPT e backdrop", () => {
-    const omie = defaultCareerHub().checklists.find((c) => c.id === "almier");
-    const t = omie.sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
-    expect(t).toMatch(/template de PPT/i);
-    expect(t).toMatch(/backdrop/i);
-  });
 });
 
 describe("v7: peças e estruturas do local", () => {
@@ -394,11 +373,6 @@ describe("v7: peças e estruturas do local", () => {
     const s = filterChecklistByFormat(geral(), "online").sections.find((x) => x.title.startsWith("6.6"));
     expect(s.items.map((x) => x.text).join("\n")).toMatch(/certificado/i);
     expect(s.items.map((x) => x.text).join("\n")).not.toMatch(/pulseira|pórtico/i);
-  });
-  it("a Omie ganha ficha de palco e testeira", () => {
-    const t = defaultCareerHub().checklists.find((c) => c.id === "almier").sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
-    expect(t).toMatch(/ficha de palco/i);
-    expect(t).toMatch(/testeira/i);
   });
 });
 
@@ -462,17 +436,12 @@ describe("v8: verba, passagens e hospedagem, peças e brindes", () => {
     expect(titles.indexOf("6.7 Brindes (se tiver)")).toBe(titles.indexOf("6.6 Peças e estruturas do local") + 1);
     expect(g.sections.find((s) => s.title === "6.7 Brindes (se tiver)").items[0].text).toMatch(/Verificar se o evento vai ter brindes/);
   });
-  it("a Omie ganha o eKyte e passagens/hospedagem", () => {
-    const t = texts(byId(defaultCareerHub(), "almier"));
-    expect(t).toMatch(/eKyte/);
-    expect(t).toMatch(/passagens e hospedagem/i);
-  });
   it("checklist salvo na v7 recebe os itens novos sem perder marcações", () => {
     const strip = (hub) => ({ ...hub, templatesVersion: 7, checklists: hub.checklists.map((c) => ({ ...c, sections: c.sections.filter((s) => !/-v8s-/.test(s.id)).map((s) => ({ ...s, items: s.items.filter((i) => !/-v8-/.test(i.id)).map((i, k) => ({ ...i, done: k === 0 })) })) })) });
     const old = strip(defaultCareerHub());
     const hub = normalizeCareerHub(old);
     const fresh = defaultCareerHub();
-    ["geral", "almier"].forEach((id) => {
+    ["geral"].forEach((id) => {
       expect(byId(hub, id).sections.map((s) => s.id)).toEqual(byId(fresh, id).sections.map((s) => s.id));
       expect(byId(hub, id).sections.flatMap((s) => s.items.map((i) => i.id))).toEqual(byId(fresh, id).sections.flatMap((s) => s.items.map((i) => i.id)));
     });
