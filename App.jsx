@@ -4366,9 +4366,8 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                     </button>
                   </div>
                 </div>
-                {/* Resumo detalhado (grupos + total comprometido): recolhido */}
-                <VisaoFold id="resumo" title="Resumo do mês" hint={`Disponível ${st.base > 0 ? fmtBRL(G.available) : "—"} · comprometido ${fmtBRL(G.total)}`}>
-                <div className="cr-card cr-quickbox" style={{ marginBottom: 4 }}>
+                {/* Resumo rápido: a primeira coisa do mês (4 grupos separados + total comprometido) */}
+                <div className="cr-card cr-quickbox" style={{ marginBottom: 16 }}>
                   <div className="cr-quickbox-values cr-quickbox-five cr-quickbox-six">
                     <button type="button" className="cr-quickbox-item" title="Ver o que compõe este valor"
                       onClick={() => setDetail(monthGroupDetail(G, ["spent"], `Gasto do mês · ${monthLabel(selectedMonth)}`))}>
@@ -4462,7 +4461,6 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                     </p>
                   )}
                 </div>
-                </VisaoFold>
               </>
             );
           })()}
