@@ -1980,7 +1980,7 @@ const GlobalStyle = () => (
     .cr-quickbox-five { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .cr-quickbox-total { grid-column: 1 / -1; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; padding-top: 10px; }
     @media (max-width: 760px) { .cr-quickbox-five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .cr-quickbox-five.cr-quickbox-six { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .cr-quickbox-five.cr-quickbox-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     @media (max-width: 1100px) { .cr-quickbox-five.cr-quickbox-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .cr-quickbox-five.cr-quickbox-six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .cr-quickbox-thin { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 3px 0 1px; }
@@ -1989,7 +1989,7 @@ const GlobalStyle = () => (
     .cr-quickbox-segments { display: flex; }
     .cr-quickbox-segments > div { border-radius: 0; }
     .cr-quickbox-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 11.5px; color: var(--ink-soft); }
-    .cr-quickbox-item { display: grid; gap: 2px; padding: 4px 6px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+    .cr-quickbox-item { display: grid; align-content: start; gap: 2px; padding: 4px 6px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
     .cr-quickbox-item:hover, .cr-quickbox-item:focus-visible { background: #F6F1EA; outline: none; }
     .cr-quickbox-item .cr-label { margin: 0; }
     .cr-quickbox-number { font-family: 'Fraunces Variable', serif; font-size: clamp(18px, 4.6vw, 30px); line-height: 1.15; white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
@@ -4364,6 +4364,14 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                 {/* Resumo rápido: a primeira coisa do mês (4 grupos separados + total comprometido) */}
                 <div className="cr-card cr-quickbox" style={{ marginBottom: 16 }}>
                   <div className="cr-quickbox-values cr-quickbox-five cr-quickbox-six">
+                    <button type="button" className="cr-quickbox-item" title="Ver o que entrou no mês"
+                      onClick={() => showDetail("income")}>
+                      <span className="cr-label">Entrou no mês</span>
+                      <span className="cr-quickbox-number" style={{ color: st.receivedIncome > 0 ? "#5C7A56" : "var(--ink-soft)" }}>{fmtBRL(st.receivedIncome)}</span>
+                      <span className="cr-quickbox-sub">
+                        {st.receivedIncome > 0 ? "recebido na conta" : st.expectedIncome > 0 ? `ainda não entrou · previsto ${fmtBRL(st.expectedIncome)}` : "nada recebido ainda"}
+                      </span>
+                    </button>
                     <button type="button" className="cr-quickbox-item" title="Ver o que compõe este valor"
                       onClick={() => setDetail(monthGroupDetail(G, ["spent"], `Gasto do mês · ${monthLabel(selectedMonth)}`))}>
                       <span className="cr-label"><MonthGroupDot group="spent" />Gasto do mês</span>
