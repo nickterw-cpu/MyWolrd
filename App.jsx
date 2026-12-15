@@ -1433,7 +1433,7 @@ const DEFAULT_SETTINGS = {
 const STRUCTURE_MIGRATION_FLAG_KEY = "central:structure-migration-v1";
 const PROC_WISHLIST_MIGRATION_FLAG_KEY = "central:proc-wishlist-migration-v1";
 const PERSONALDEV_MIGRATION_FLAG_KEY = "central:personaldev-migration-v1";
-const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v2";
+const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v3";
 const SHOPPING_LIST_FLAG_KEY = "central:lista-compras-1226";
 const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-wishlist-v2";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
@@ -14764,7 +14764,7 @@ export default function App({ onSignOut }) {
         finalVision = dropDemo(finalVision, KEYS.vision); finalJournal = dropDemo(finalJournal, KEYS.journal); finalShopping = dropDemo(finalShopping, KEYS.shopping);
         finalHouse = dropDemo(finalHouse, KEYS.house);
       }
-      // Agenda completa da semana (v2: sexta presencial, sábado sem trabalho, domingo de descanso):
+      // Agenda completa da semana (v3: segundo cérebro 1h nos dias úteis, leitura só no fim de semana):
       // troca uma vez as rotinas da agenda em Planejamento > Rotinas, sem mexer nas outras
       if (!agendaFlag) {
         const ag = updateAgendaRoutines(finalRoutines);
