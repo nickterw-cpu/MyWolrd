@@ -13615,6 +13615,8 @@ function PieceFormModal({ item, stores, photos, albums = [], onSave, onSaveStore
             value={albums.filter((a) => albumIds.includes(a.id)).map((a) => a.name)}
             onChange={(names) => setAlbumIds(albums.filter((a) => names.includes(a.name)).map((a) => a.id))} />, "pode ficar em mais de um")}
       {field("Cuidados", <WardrobeChips label="Cuidados" multiple options={WARDROBE_CARE.map(([, label]) => label)} value={form.care} onChange={(care) => set({ care })} icon={(label) => <CareSymbol label={label} />} />, "símbolos da etiqueta")}
+      {field("Comentários e anotações", <textarea className="cr-textarea" rows={4} value={form.notes} onChange={(e) => set({ notes: e.target.value })}
+        placeholder="Ex.: veste justo, combina com a calça preta, ficou desbotada, emprestei para…" />, "opcional")}
       <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={saving} onClick={submit}>
         <Check size={15} /> {saving ? "Salvando…" : "Salvar peça"}
       </button>
@@ -13650,6 +13652,9 @@ function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, on
         <div>
           {piece.store && (
             <dl className="cr-ward-facts"><div><dt>Loja</dt><dd>{piece.store}</dd></div></dl>
+          )}
+          {piece.notes?.trim() && (
+            <dl className="cr-ward-facts"><div><dt>Anotações</dt><dd style={{ whiteSpace: "pre-wrap" }}>{piece.notes.trim()}</dd></div></dl>
           )}
           <div className="cr-ward-actions">
             <button type="button" className="cr-btn" aria-pressed={piece.favorite} onClick={() => onFavorite(piece)}>
