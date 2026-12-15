@@ -12161,6 +12161,10 @@ function ShoppingView({ shopping, setShopping, settings, setSettings, originTarg
     return { ...s, _kind: kind, _section: shoppingSectionOf(s, sections), _status: isProduct ? productStatus(s) : (s.status || "desejado") };
   });
   const inSection = withKind.filter((item) => item._section === tab);
+  // Seção de presentes (ex.: Ele): só o quadro de Presentes; a lista comum só aparece se já tiver itens nela.
+  const sectionGifts = activeSection ? shopping.filter((it) => isGiftItem(it) && it.section === activeSection.id) : [];
+  const isGiftSection = !!activeSection && (/^ele\b/i.test(activeSection.name.trim()) || sectionGifts.length > 0);
+  const giftsOnly = isGiftSection && inSection.length === 0;
   const shouldRebuy = (item) => ["comprado", "recomprar", "quero recomprar", "acabou"].includes(item._status);
   const inTab = inSection.filter((item) => {
     if (filterKind === "desejos") return item._kind === "desejo";
@@ -12261,12 +12265,14 @@ function ShoppingView({ shopping, setShopping, settings, setSettings, originTarg
           <p className="cr-label" style={{ margin: 0 }}>Wishlist</p>
           <h1 className="cr-h1 cr-serif" style={{ overflowWrap: "break-word" }}>{activeSection ? activeSection.name : "Financeiro"}</h1>
           <p className="cr-sub">
-            {activeSection
+            {giftsOnly
+              ? `${sectionGifts.length} ${sectionGifts.length === 1 ? "presente" : "presentes"}.`
+              : activeSection
               ? `${inSection.length} item(ns)${totalDesejado > 0 ? ` · ${fmtBRL(totalDesejado)} em itens desejados` : ""}.`
               : `${purchaseRows.length} compra(s) registrada(s), somando ${fmtBRL(purchaseRows.reduce((sum, purchase) => sum + purchase.amount, 0))}.`}
           </p>
         </div>
-        {activeSection && (
+        {activeSection && !giftsOnly && (
           <div className="cr-row" style={{ flexWrap: "wrap" }}>
             <div className="cr-row cr-add-row">
               <CardFieldsButton onClick={() => setCustomizingCards(true)} />
@@ -12300,7 +12306,7 @@ function ShoppingView({ shopping, setShopping, settings, setSettings, originTarg
         </div>
       )}
 
-      {activeSection && restockDue.length > 0 && (
+      {activeSection && !giftsOnly && restockDue.length > 0 && (
         <div className="cr-card" role="status" style={{ marginTop: 14, borderColor: "#E3B5AB", color: "#7A1712" }}>
           <strong>Seu produto deve estar acabando! Está na hora de recomprar. Como estão os seus gastos?</strong>
           <p className="cr-sub" style={{ marginBottom: 0 }}>{restockDue.map((item) => item.name).join(" · ")}</p>
@@ -12377,10 +12383,11 @@ function ShoppingView({ shopping, setShopping, settings, setSettings, originTarg
         </section>
       ) : (
       <>
-      {activeSection && (/^ele\b/i.test(activeSection.name.trim()) || shopping.some((it) => isGiftItem(it) && it.section === activeSection.id)) && (
-        <GiftsCard gifts={shopping.filter((it) => isGiftItem(it) && it.section === activeSection.id).map(itemToGift)}
+      {isGiftSection && (
+        <GiftsCard gifts={sectionGifts.map(itemToGift)}
           onChange={(gifts) => setShopping([...shopping.filter((it) => !(isGiftItem(it) && it.section === activeSection.id)), ...gifts.map((g) => giftToItem(g, activeSection.id))])} />
       )}
+      {!giftsOnly && (<>
       <div className="cr-row" style={{ margin: "14px 0", flexWrap: "wrap" }}>
         <select className="cr-select" aria-label={`Filtrar ${activeSection?.name || ""} por tipo`} style={{ maxWidth: 190 }} value={filterKind} onChange={(e) => setSF({ kind: e.target.value })}>
           <option value="todos">Todos os tipos</option>
@@ -12415,6 +12422,7 @@ function ShoppingView({ shopping, setShopping, settings, setSettings, originTarg
           </div>
         ))
       )}
+      </>)}
       </>
       )}
 
