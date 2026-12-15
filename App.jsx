@@ -6568,6 +6568,10 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
             onClick={() => openExternalLink("https://drive.google.com/drive/folders/1j76t4rnGfeA5KC7YTqALuJyioiClDGmH")} title="Abrir a pasta de estudos no Google Drive">
             <HardDrive size={14} /> Meus estudos
           </button>
+          <button type="button" className="cr-btn" style={{ margin: "6px 0 8px 6px", padding: "6px 12px", fontSize: 13 }}
+            onClick={() => openExternalLink("https://docs.google.com/spreadsheets/d/1bKbG0Y6nIlbb2Y2mBY9RwVSaCoVoHhmRM6KoRSS3NCw/edit?usp=drivesdk")} title="Abrir a planilha de estudos no Google Planilhas">
+            <FileSpreadsheet size={14} /> Planilha de estudos
+          </button>
           <p className="cr-sub">{studyAreas.length} áreas e {totalCourses} cursos. Cada área reúne vários cursos.</p>
         </div>
         <button className="cr-btn primary" onClick={() => setEditingArea("new")}><Plus size={14} /> Nova área</button>
