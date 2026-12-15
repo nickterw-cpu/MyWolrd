@@ -1815,6 +1815,22 @@ const GlobalStyle = () => (
     .cr-ward-photo.is-contain.is-empty { aspect-ratio: 4 / 5; background: #EFE8DE; }
     .cr-ward-card.is-selected .cr-ward-photo, .cr-ward-look-card.is-selected .cr-look-canvas { outline: 3px solid var(--clay); outline-offset: -3px; }
     .cr-ward-card.is-elsewhere .cr-ward-photo { opacity: 0.45; }
+    .cr-fold-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 18px; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+    .cr-tx-day + .cr-tx-day { margin-top: 14px; }
+    .cr-tx-dayhead { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); text-transform: capitalize; padding: 0 2px 6px; border-bottom: 1px solid var(--line); }
+    .cr-tx-line { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+    .cr-tx-line:last-child { border-bottom: 0; }
+    .cr-tx-line.is-planned { opacity: 0.75; }
+    .cr-tx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .cr-tx-desc { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+    .cr-tx-meta { font-size: 12px; color: var(--ink-soft); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .cr-tx-status { font-size: 11px; padding: 1px 8px; }
+    .cr-tx-amount { font-weight: 700; font-size: 14px; white-space: nowrap; }
+    .cr-tx-actions { display: flex; align-items: center; gap: 0; flex-shrink: 0; }
+    .cr-tx-actions .cr-btn { min-height: 32px; padding: 4px 6px; }
+    .cr-month-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .cr-month-top .cr-summary-value { font-size: 24px; }
+    @media (max-width: 640px) { .cr-month-top { grid-template-columns: 1fr; } .cr-tx-line { flex-wrap: wrap; } .cr-tx-actions { margin-left: auto; } }
     .cr-ward-elsewhere { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.3; color: var(--ink-soft); overflow-wrap: anywhere; }
     .cr-ward-card-title { font-size: 13.5px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
     .cr-ward-card-sub { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
@@ -3831,6 +3847,9 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
   const [editing, setEditing] = useState(null);
   const [tab, setTab] = useState("visao");
   const [filterStatus, setFilterStatus] = useState("todos");
+  const [txFiltersOpen, setTxFiltersOpen] = useState(false);
+  const [txType, setTxType] = useState("todos");
+  const [txAllMonths, setTxAllMonths] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(() => localDateStr(new Date()).slice(0, 7));
   const [invoiceExpenseCardId, setInvoiceExpenseCardId] = useState("");
   const [invoiceExpenseMonth, setInvoiceExpenseMonth] = useState("");
@@ -4332,7 +4351,12 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             const usedPct = st.pct === null ? 0 : Math.min(100, Math.round(st.pct * 100));
             return (
               <>
-                <div className="cr-card" style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+                <div className="cr-month-top">
+                  <SummaryBlock label="Entrou" value={fmtBRL(income)} valueStyle={{ color: "#5C7A56" }} onClick={() => showDetail("income")} />
+                  <SummaryBlock label="Saiu" value={fmtBRL(G.spent.total)} valueStyle={{ color: "#A1493C" }} onClick={() => showDetail("spent")} />
+                  <SummaryBlock label="Sobra" value={fmtBRL(G.balanceAfterSpent)} valueStyle={{ color: G.balanceAfterSpent >= 0 ? "#5C7A56" : "#A1493C" }} onClick={() => showDetail("balance")} />
+                </div>
+                <div className="cr-card" style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
                   <PandaMood mood={st.mood} />
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                     <p className="cr-label" style={{ marginBottom: 4 }}>Como está seu mês</p>
@@ -4342,8 +4366,9 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                     </button>
                   </div>
                 </div>
-                {/* Resumo rápido: a primeira coisa do mês (4 grupos separados + total comprometido) */}
-                <div className="cr-card cr-quickbox" style={{ marginBottom: 16 }}>
+                {/* Resumo detalhado (grupos + total comprometido): recolhido */}
+                <VisaoFold id="resumo" title="Resumo do mês" hint={`Disponível ${st.base > 0 ? fmtBRL(G.available) : "—"} · comprometido ${fmtBRL(G.total)}`}>
+                <div className="cr-card cr-quickbox" style={{ marginBottom: 4 }}>
                   <div className="cr-quickbox-values cr-quickbox-five cr-quickbox-six">
                     <button type="button" className="cr-quickbox-item" title="Ver o que compõe este valor"
                       onClick={() => setDetail(monthGroupDetail(G, ["spent"], `Gasto do mês · ${monthLabel(selectedMonth)}`))}>
@@ -4437,6 +4462,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                     </p>
                   )}
                 </div>
+                </VisaoFold>
               </>
             );
           })()}
@@ -4526,7 +4552,15 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
               ))}
             </div>
           )}
-          {/* Os dois gráficos logo abaixo da caixa de resumo */}
+          {alerts.length > 0 && (
+            <div className="cr-card" role="status" style={{ marginBottom: 16, borderColor: "#E3B5AB" }}>
+              <h2 className="cr-serif" style={{ margin: "0 0 8px", fontSize: 17, color: "#A1493C" }}>Alertas financeiros</h2>
+              {alerts.map((alert) => <p key={alert.id} style={{ margin: "6px 0", color: alert.level === "alto" ? "#A1493C" : "var(--ink)" }}>{alert.message}</p>)}
+              {planSummary.available < 0 && <p style={{ margin: "8px 0 0", color: "#A1493C" }}>Considere adiar compras opcionais até que o saldo volte a ser positivo. Despesas reais continuam liberadas para registro.</p>}
+            </div>
+          )}
+          {/* Gráficos, números e listas: cada bloco recolhido */}
+          <VisaoFold id="graficos" title="Gastos por categoria">
           {(() => {
             const chartGroup = categoryChartGroupOf(settings);
             const catData = expenseCategoryData(finance, selectedMonth, { group: chartGroup, cards });
@@ -4547,7 +4581,9 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                 onChartMonthChange={(value) => setSettings({ ...settings, financeChartMonth: value })} />
             </div>
           )}
-          <div className="cr-grid cr-grid-3" style={{ marginBottom: 16 }}>
+          </VisaoFold>
+          <VisaoFold id="numeros" title="Todos os números do mês" hint="fixos, variáveis, reservas, fatura, parcelas">
+          <div className="cr-grid cr-grid-3" style={{ marginBottom: 4 }}>
             <SummaryBlock label="Renda efetivamente recebida" value={fmtBRL(income)} onClick={() => showDetail("income")} />
             <SummaryBlock label="Gastos efetivamente realizados" value={fmtBRL(G.spent.total)} onClick={() => showDetail("spent")} />
             <SummaryBlock label="Saldo após gastos de consumo" value={fmtBRL(G.balanceAfterSpent)} valueStyle={{ color: G.balanceAfterSpent >= 0 ? "#5C7A56" : "#A1493C" }} onClick={() => showDetail("balance")} />
@@ -4567,8 +4603,9 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             <SummaryBlock label="Parcelas com vencimento no mês" value={fmtBRL(G.credit.total)} onClick={() => showDetail("monthInstallments")} />
             <SummaryBlock label="Lançamentos no mês" value={monthTx.length} onClick={() => showDetail("monthCount")} />
           </div>
-          <div className="cr-card" style={{ marginBottom: 16 }}>
-            <h2 className="cr-serif" style={{ margin: "0 0 10px", fontSize: 17 }}>Previsão financeira e cenários</h2>
+          </VisaoFold>
+          <VisaoFold id="previsao" title="Previsão e cenários" hint="3, 6 e 12 meses">
+          <div className="cr-card" style={{ marginBottom: 4 }}>
             <p className="cr-sub" style={{ margin: "0 0 10px" }}>
               As previsões usam somente salário informado, lançamentos agendados e estimativas das outras abas. Estimativas não são lançadas como gastos reais.
             </p>
@@ -4606,15 +4643,9 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
               ))}
             </div>
           </div>
-          {alerts.length > 0 && (
-            <div className="cr-card" role="status" style={{ marginBottom: 16, borderColor: "#E3B5AB" }}>
-              <h2 className="cr-serif" style={{ margin: "0 0 8px", fontSize: 17, color: "#A1493C" }}>Alertas financeiros</h2>
-              {alerts.map((alert) => <p key={alert.id} style={{ margin: "6px 0", color: alert.level === "alto" ? "#A1493C" : "var(--ink)" }}>{alert.message}</p>)}
-              {planSummary.available < 0 && <p style={{ margin: "8px 0 0", color: "#A1493C" }}>Considere adiar compras opcionais até que o saldo volte a ser positivo. Despesas reais continuam liberadas para registro.</p>}
-            </div>
-          )}
-          <div className="cr-card" style={{ marginBottom: 16 }}>
-            <p className="cr-label" style={{ marginBottom: 6 }}>Planejamento por categoria — {monthLabel(selectedMonth)}</p>
+          </VisaoFold>
+          <VisaoFold id="categorias" title="Planejamento por categoria">
+          <div className="cr-card" style={{ marginBottom: 4 }}>
             {planSummary.byCategory.length === 0
               ? <p className="cr-sub" style={{ margin: 0 }}>Configure limites na aba Planejamento. Os limites acompanham apenas rendas efetivamente recebidas.</p>
               : planSummary.byCategory.map((entry) => (
@@ -4627,34 +4658,60 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                 </div>
               ))}
           </div>
+          </VisaoFold>
+          <VisaoFold id="lancamentos" title="Lançamentos do mês" hint={`${monthTx.length} ${monthTx.length === 1 ? "lançamento" : "lançamentos"}`}>
           <div className="cr-card">
-            <p className="cr-label" style={{ marginBottom: 6 }}>Lançamentos do mês</p>
-            {monthTx.length === 0 && <p className="cr-empty">Nada neste mês.</p>}
-            {monthTx.slice().sort((a, b) => b.date.localeCompare(a.date)).map((f) => (
-              <FinanceRow key={f.id} f={f} onEdit={() => openEdit(f)} onRemove={() => remove(f.id)} goTo={goTo} onOrigin={onOrigin} procedure={f.sourceRef ? null : linkedCardFor(beauty, f)} onEffect={effect} />
-            ))}
+            <FinanceTxByDay items={monthTx} rowProps={(f) => ({ onEdit: () => openEdit(f), onRemove: () => remove(f.id), goTo, onOrigin, procedure: f.sourceRef ? null : linkedCardFor(beauty, f), onEffect: effect })} />
           </div>
+          </VisaoFold>
         </div>
       )}
 
-      {tab === "lancamentos" && (
-        <div>
-          <div className="cr-row" style={{ margin: "14px 0" }}>
-            <select className="cr-select" style={{ maxWidth: 180 }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-              <option value="todos">Todos os status</option>
-              {getList("financeStatus").map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
-              <option value="atrasado">Atrasado</option>
-            </select>
-            <button className="cr-btn" title="Gerenciar opções (criar, renomear, excluir, reordenar)" onClick={() => ctx.openManager("financeStatus")}><SettingsIcon size={13} /> Gerenciar status</button>
+      {tab === "lancamentos" && (() => {
+        const list = filteredTx.filter((f) => (txAllMonths || (f.date || "").slice(0, 7) === selectedMonth) && (txType === "todos" || f.type === txType));
+        const tot = list.filter((f) => effectiveStatus(f) !== "cancelado").reduce((t, f) => ({ in: t.in + (f.type === "entrada" ? Number(f.amount) || 0 : 0), out: t.out + (f.type === "saida" ? Number(f.amount) || 0 : 0) }), { in: 0, out: 0 });
+        const activeFilters = (filterStatus !== "todos" ? 1 : 0) + (txType !== "todos" ? 1 : 0) + (txAllMonths ? 1 : 0);
+        return (
+          <div>
+            <div className="cr-row" style={{ margin: "14px 0", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
+              <div className="cr-row" style={{ gap: 4, flexWrap: "nowrap", alignItems: "center", opacity: txAllMonths ? 0.4 : 1 }}>
+                <button type="button" className="cr-btn ghost" aria-label="Mês anterior" disabled={txAllMonths} onClick={() => shiftSelectedMonth(-1)}>←</button>
+                <span className="cr-serif" style={{ fontSize: 16, minWidth: 90, textAlign: "center" }}>{monthLabel(selectedMonth)}</span>
+                <button type="button" className="cr-btn ghost" aria-label="Próximo mês" disabled={txAllMonths} onClick={() => shiftSelectedMonth(1)}>→</button>
+                {!txAllMonths && selectedMonth !== localDateStr(new Date()).slice(0, 7) && <button type="button" className="cr-btn ghost" onClick={returnToCurrentMonth}>hoje</button>}
+              </div>
+              <button type="button" className={`cr-btn ${txFiltersOpen ? "primary" : ""}`} aria-expanded={txFiltersOpen} onClick={() => setTxFiltersOpen(!txFiltersOpen)}>
+                <Filter size={13} /> Filtros{activeFilters ? ` (${activeFilters})` : ""}
+              </button>
+            </div>
+            {txFiltersOpen && (
+              <div className="cr-card" style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                <select className="cr-select" style={{ maxWidth: 170 }} aria-label="Tipo" value={txType} onChange={(e) => setTxType(e.target.value)}>
+                  <option value="todos">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option>
+                </select>
+                <select className="cr-select" style={{ maxWidth: 180 }} aria-label="Status" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+                  <option value="todos">Todos os status</option>
+                  {getList("financeStatus").map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+                  <option value="atrasado">Atrasado</option>
+                </select>
+                <label className="cr-row" style={{ gap: 6, cursor: "pointer", fontSize: 13.5 }}>
+                  <input type="checkbox" checked={txAllMonths} onChange={(e) => setTxAllMonths(e.target.checked)} style={{ minHeight: 0 }} /> Ver todos os meses
+                </label>
+                <button className="cr-btn ghost" title="Gerenciar opções (criar, renomear, excluir, reordenar)" onClick={() => ctx.openManager("financeStatus")}><SettingsIcon size={13} /> Gerenciar status</button>
+                {activeFilters > 0 && <button className="cr-btn ghost" onClick={() => { setFilterStatus("todos"); setTxType("todos"); setTxAllMonths(false); }}>Limpar</button>}
+              </div>
+            )}
+            <div className="cr-row" style={{ gap: 14, margin: "0 2px 10px", fontSize: 13 }}>
+              <span>{list.length} {list.length === 1 ? "lançamento" : "lançamentos"}</span>
+              <span style={{ color: "#5C7A56", fontWeight: 600 }}>+{fmtBRL(tot.in)}</span>
+              <span style={{ color: "#A1493C", fontWeight: 600 }}>−{fmtBRL(tot.out)}</span>
+            </div>
+            <div className="cr-card">
+              <FinanceTxByDay items={list} rowProps={(f) => ({ onEdit: () => openEdit(f), onRemove: () => remove(f.id), goTo, onOrigin, procedure: f.sourceRef ? null : linkedCardFor(beauty, f), onEffect: effect })} />
+            </div>
           </div>
-          <div className="cr-card">
-            {filteredTx.length === 0 && <p className="cr-empty">Nenhum lançamento encontrado.</p>}
-            {filteredTx.map((f) => (
-              <FinanceRow key={f.id} f={f} onEdit={() => openEdit(f)} onRemove={() => remove(f.id)} goTo={goTo} onOrigin={onOrigin} procedure={f.sourceRef ? null : linkedCardFor(beauty, f)} onEffect={effect} />
-            ))}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === "planejamento" && (
         <FinancePlanningPanel finance={finance} manualFinance={manualFinance} setFinance={setFinance} month={selectedMonth} settings={settings} setSettings={setSettings} summary={planSummary}
@@ -5375,6 +5432,85 @@ function FinanceRow({ f, onEdit, onRemove, goTo, onOrigin, procedure, onEffect }
           <button className="cr-btn ghost" onClick={onEdit}><Pencil size={14} /></button>
           <button className="cr-btn ghost danger" onClick={onRemove}><Trash2 size={14} /></button>
         </>}
+    </div>
+  );
+}
+
+// Lista de lançamentos agrupada por dia: descrição, categoria e valor (verde entrada, vermelho saída).
+const WEEKDAY_SHORT_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+function FinanceTxLine({ f, onEdit, onRemove, goTo, onOrigin, procedure, onEffect }) {
+  const st = effectiveStatus(f);
+  const originTabs = { shopping: "shopping", beauty: "beauty", hobbies: "hobbies", receiptSchedule: "finance" };
+  const deletableSource = ["receiptSchedule", "shopping", "beauty", "hobbies"].includes(f.sourceRef?.type);
+  const planned = f.status === "previsto" || f.sourceKind === "previsao";
+  const meta = [
+    f.category,
+    f.paymentMethod,
+    f.installmentGroup ? `${f.installmentGroup.index}/${f.installmentGroup.total}` : "",
+    f.recurringId ? "recorrente" : "",
+    f.sourceRef ? (f.sourceKind === "previsao" ? "estimativa" : "integrado") : "",
+  ].filter(Boolean).join(" · ");
+  const statusStyle = st === "atrasado" ? { background: "#F6DEDA", color: "#A1493C" } : st === "cancelado" ? { opacity: 0.6 } : undefined;
+  return (
+    <div className={`cr-tx-line ${planned ? "is-planned" : ""}`}>
+      <div className="cr-tx-main">
+        <span className="cr-tx-desc" style={{ textDecoration: st === "cancelado" ? "line-through" : "none" }}>{f.desc || f.category || "Lançamento"}</span>
+        <span className="cr-tx-meta">
+          {meta}
+          {st !== "pago" && <span className="cr-chip cr-tx-status" style={statusStyle}>{STATUS_LABEL[st]}</span>}
+          <ProcedureLinkChip card={procedure} onOrigin={onOrigin} />
+        </span>
+      </div>
+      <span className="cr-tx-amount" style={{ color: f.type === "entrada" ? "#5C7A56" : "#A1493C" }}>{f.type === "entrada" ? "+" : "−"}{fmtBRL(f.amount)}</span>
+      <span className="cr-tx-actions">
+        {f.sourceRef
+          ? <>
+            <button className="cr-btn ghost" title={`Abrir ${f.sourceLabel} na aba de origem`} onClick={() => onOrigin ? onOrigin(f.sourceRef) : goTo(originTabs[f.sourceRef.type] || "finance")}>Origem</button>
+            {deletableSource && f.sourceKind !== "previsao" && <button className="cr-btn ghost danger" aria-label="Excluir lançamento integrado" onClick={onRemove}><Trash2 size={14} /></button>}
+          </>
+          : <>
+            {onEffect && f.status === "previsto" && <button type="button" className="cr-btn cr-effect-btn" onClick={() => onEffect(f)} title="Virar lançamento real">Efetivar</button>}
+            <button className="cr-btn ghost" aria-label="Editar lançamento" onClick={onEdit}><Pencil size={14} /></button>
+            <button className="cr-btn ghost danger" aria-label="Excluir lançamento" onClick={onRemove}><Trash2 size={14} /></button>
+          </>}
+      </span>
+    </div>
+  );
+}
+
+function FinanceTxByDay({ items, rowProps }) {
+  const days = [];
+  items.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((f) => {
+    const last = days[days.length - 1];
+    if (last && last.date === f.date) last.items.push(f); else days.push({ date: f.date, items: [f] });
+  });
+  if (days.length === 0) return <p className="cr-empty">Nenhum lançamento encontrado.</p>;
+  return days.map((day) => {
+    const net = day.items.filter((f) => effectiveStatus(f) !== "cancelado").reduce((t, f) => t + (f.type === "entrada" ? 1 : -1) * (Number(f.amount) || 0), 0);
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(day.date || "") ? new Date(`${day.date}T12:00:00`) : null;
+    return (
+      <div key={day.date || "sem-data"} className="cr-tx-day">
+        <div className="cr-tx-dayhead">
+          <span>{d ? `${WEEKDAY_SHORT_PT[d.getDay()]}, ${fmtDateShort(day.date)}` : "Sem data"}</span>
+          <span style={{ color: net >= 0 ? "#5C7A56" : "#A1493C" }}>{net >= 0 ? "+" : "−"}{fmtBRL(Math.abs(net))}</span>
+        </div>
+        {day.items.map((f) => <FinanceTxLine key={f.id} f={f} {...rowProps(f)} />)}
+      </div>
+    );
+  });
+}
+
+// Bloco recolhível da Visão mensal (começa fechado; lembra se ficou aberto).
+function VisaoFold({ id, title, hint, children }) {
+  const [open, toggle] = useSavedOpen(`finance-visao-${id}`);
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <button type="button" className="cr-card cr-fold-head" onClick={toggle} aria-expanded={open}>
+        <ChevronRight size={16} style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform .15s", flexShrink: 0 }} />
+        <span className="cr-serif" style={{ fontSize: 15.5, fontWeight: 600 }}>{title}</span>
+        {hint && <span className="cr-sub" style={{ margin: "0 0 0 auto", fontSize: 12.5, textAlign: "right" }}>{hint}</span>}
+      </button>
+      {open && <div style={{ marginTop: 10 }}>{children}</div>}
     </div>
   );
 }
