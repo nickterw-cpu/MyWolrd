@@ -8493,8 +8493,8 @@ function RoutinesCalendar({ routines, onEdit, onToggle, onRemoveStep, onOpenDay 
   const todayIdx = (new Date(`${today}T00:00:00`).getDay() + 6) % 7;
   const weekStart = startOfWeek(today);
   const list = routineFilter === "todas" ? routines : routines.filter((r) => r.id === routineFilter);
-  const PX = 0.85; // pixels por minuto
-  const MIN_BLOCK = 24; // altura mínima do bloco (px)
+  const PX = 2; // pixels por minuto: 10 min já cabem numa linha sem encavalar
+  const MIN_BLOCK = 18; // altura mínima do bloco (px): 10 min = 18px + 2px de folga
 
   const columns = WEEKDAY_LABELS.map((label, day) => {
     const date = addDays(weekStart, day);
@@ -8561,7 +8561,7 @@ function RoutinesCalendar({ routines, onEdit, onToggle, onRemoveStep, onOpenDay 
                         onClick={() => setOpenEvent({ routineId: e.routine.id, stepId: e.step.id, cat: e.cat, date: e.date, start: "", end: "" })}
                         onKeyDown={(ev) => { if (ev.key === "Enter") setOpenEvent({ routineId: e.routine.id, stepId: e.step.id, cat: e.cat, date: e.date, start: "", end: "" }); }}
                         style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer", fontSize: 11, padding: "3px 6px", borderRadius: 6, marginBottom: 3, background: itemColor("routineCategory", e.cat), color: readableText(itemColor("routineCategory", e.cat)), opacity: done ? 0.62 : 1, minWidth: 0 }}>
-                        <div onClick={(event) => { event.stopPropagation(); onToggle(e.routine, e.step.id, e.date); }} style={{ width: 14, height: 14, flexShrink: 0, borderRadius: 4, border: `1.5px solid ${readableText(itemColor("routineCategory", e.cat))}`, background: done ? readableText(itemColor("routineCategory", e.cat)) : "transparent", display: "grid", placeItems: "center" }}>{done && <Check size={10} color={itemColor("routineCategory", e.cat)} />}</div>
+                        {done && <Check size={12} style={{ flexShrink: 0 }} aria-label="feito" />}
                         <span className="cr-ellipsis" style={{ textDecoration: done ? "line-through" : "none" }}>{stepLabel(e.step)}</span>
                       </div>
                     );
@@ -8591,15 +8591,20 @@ function RoutinesCalendar({ routines, onEdit, onToggle, onRemoveStep, onOpenDay 
                       title={`${stepLabel(e.step)} · ${e.start} – ${e.end}`}
                       className="cr-routine-block"
                       style={{ top: (e.sm - gridStart * 60) * PX, height: h, left: `calc(${(e.lane * 100) / e.lanes}% + 1px)`, width: `calc(${100 / e.lanes}% - 3px)`,
-                        background: color, color: txt, padding: narrow ? "3px 4px 3px 20px" : "3px 6px 3px 22px", opacity: done ? 0.55 : 1 }}>
-                      <div onClick={(ev) => { ev.stopPropagation(); onToggle(e.routine, e.step.id, e.date); }}
-                        aria-label={done ? "Marcar como pendente" : "Marcar como concluído"}
-                        style={{ position: "absolute", top: 3, left: 3, width: 14, height: 14, borderRadius: 4, border: `1.5px solid ${txt}`, background: done ? txt : "transparent", color, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        {done && <Check size={10} />}
-                      </div>
-                      <strong className="cr-ellipsis" style={{ display: "block", fontSize: 10.5 }}>{e.start}{narrow ? "" : ` – ${e.end}`}</strong>
-                      <span className="cr-ellipsis" style={{ display: "block", textDecoration: done ? "line-through" : "none" }}>{stepLabel(e.step)}</span>
-                      {h > 56 && !narrow && <span className="cr-ellipsis" style={{ display: "block", opacity: 0.85, fontSize: 10 }}>{listName("routineCategory", e.cat)} · {fmtDuration(e.em - e.sm)}</span>}
+                        background: color, color: txt, padding: h < 36 ? "2px 5px" : "3px 6px", opacity: done ? 0.55 : 1 }}>
+                      {h < 36 ? (
+                        <span className="cr-ellipsis" style={{ display: "block", lineHeight: `${h - 4}px`, textDecoration: done ? "line-through" : "none" }}>
+                          {done && <Check size={10} style={{ marginRight: 3, verticalAlign: -1 }} />}<strong style={{ fontSize: 10.5 }}>{e.start}</strong> {stepLabel(e.step)}
+                        </span>
+                      ) : (
+                        <>
+                          <strong className="cr-ellipsis" style={{ display: "block", fontSize: 10.5 }}>
+                            {done && <Check size={10} style={{ marginRight: 3, verticalAlign: -1 }} />}{e.start}{narrow ? "" : ` – ${e.end}`}
+                          </strong>
+                          <span style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: Math.max(1, Math.floor((h - (h > 70 && !narrow ? 34 : 20)) / 14)), overflow: "hidden", textDecoration: done ? "line-through" : "none" }}>{stepLabel(e.step)}</span>
+                          {h > 70 && !narrow && <span className="cr-ellipsis" style={{ display: "block", opacity: 0.85, fontSize: 10 }}>{listName("routineCategory", e.cat)} · {fmtDuration(e.em - e.sm)}</span>}
+                        </>
+                      )}
                     </div>
                   );
                 })}
@@ -8619,10 +8624,10 @@ function RoutinesCalendar({ routines, onEdit, onToggle, onRemoveStep, onOpenDay 
             <p><strong>Dias da semana:</strong> {stepDays(current.step).map((d) => WEEKDAY_LABELS[d]).join(", ")}</p>
             <p><strong>Descrição:</strong> {current.step.notes?.trim() ? current.step.notes : <span className="cr-sub" style={{ margin: 0 }}>sem descrição (adicione em Editar)</span>}</p>
           </div>
-          <label className="cr-row" style={{ cursor: "pointer", margin: "4px 0 14px", flexWrap: "nowrap" }}>
-            <input type="checkbox" checked={!!current.step.log?.[current.date]} onChange={() => onToggle(current.routine, current.step.id, current.date)} />
-            <span style={{ fontSize: 14 }}>Feito neste dia</span>
-          </label>
+          <button type="button" className={`cr-btn ${current.step.log?.[current.date] ? "" : "primary"}`} style={{ width: "100%", justifyContent: "center", margin: "4px 0 14px" }}
+            onClick={() => onToggle(current.routine, current.step.id, current.date)}>
+            <Check size={15} /> {current.step.log?.[current.date] ? "Feito neste dia · desmarcar" : "Marcar como feito"}
+          </button>
           {onOpenDay && (stepCategoryId(current.step) === "treino" || Object.keys(current.step.sessions || {}).length > 0) && (
             <button type="button" className="cr-btn" style={{ marginBottom: 12 }}
               onClick={() => { setOpenEvent(null); onOpenDay({ routineId: current.routine.id, stepId: current.step.id }); }}>
