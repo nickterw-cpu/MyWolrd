@@ -45,21 +45,58 @@ export const SEED_GIFTS = [
   },
 ];
 
-const isElePage = (p) => /^ele\b/i.test(String(p?.name || "").trim());
+const isEle = (x) => /^ele\b/i.test(String(x?.name || "").trim());
+const SEED_IDS = new Set(SEED_GIFTS.map((g) => g.id));
 
-// Coloca os presentes na página "Ele" (cria a página se não existir), sem repetir nem apagar nada.
-export function addSeedGifts(pages, newId) {
-  const list = Array.isArray(pages) ? pages : [];
-  const idx = list.findIndex(isElePage);
-  if (idx < 0) {
-    const page = { id: newId, name: "Ele", notes: "", checklist: [], links: [], gifts: SEED_GIFTS.map((g) => ({ ...g })) };
-    return { pages: [...list, page], changed: true, created: true };
+// Valor: "159,90" no formulário, número no item da Wishlist.
+export const priceToNumber = (v) => {
+  if (typeof v === "number") return v;
+  const t = String(v || "").replace(/[^\d,.-]/g, "");
+  const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  return Number.isFinite(n) ? n : 0;
+};
+export const numberToPrice = (n) => (Number(n) > 0 ? Number(n).toFixed(2).replace(".", ",") : "");
+
+export const isGiftItem = (item) => item?.kind === "presente";
+
+// Presente <-> item da Wishlist (kind "presente", na seção escolhida).
+export function giftToItem(g, sectionId) {
+  const x = normalizeGift(g);
+  return {
+    id: x.id, name: x.name, kind: "presente", giftStatus: x.status, section: sectionId, store: x.store, link: x.link,
+    price: priceToNumber(x.price), date: x.date, occasion: x.occasion, notes: x.notes, image: x.image,
+  };
+}
+export function itemToGift(item) {
+  return normalizeGift({
+    id: item.id, name: item.name || "", status: item.giftStatus, store: item.store || "", link: item.link || "",
+    price: numberToPrice(item.price), date: item.date || "", occasion: item.occasion || "", notes: item.notes || "", image: item.image || "",
+  });
+}
+
+// A página "Ele" criada por engano na versão anterior (só com os presentes de exemplo, sem mais nada).
+const isAutoPage = (p) => isEle(p) && !String(p.notes || "").trim() && !(p.checklist || []).length && !(p.links || []).length
+  && (p.gifts || []).every((g) => SEED_IDS.has(g?.id));
+
+// Leva os presentes para a seção "Ele" da Wishlist (cria a seção se não existir) e tira a página criada por engano.
+// Nada é repetido: presentes que já estão na Wishlist (mesmo id) não entram de novo.
+export function moveGiftsToWishlist({ pages, shopping, settings, sections, newSectionId }) {
+  const pageList = Array.isArray(pages) ? pages : [];
+  const shop = Array.isArray(shopping) ? shopping : [];
+  const fromPages = pageList.filter(isEle).flatMap((p) => p.gifts || []);
+  const gifts = [...SEED_GIFTS, ...fromPages.filter((g) => g && !SEED_IDS.has(g.id))];
+  const nextPages = pageList.filter((p) => !isAutoPage(p)).map((p) => (isEle(p) && p.gifts ? { ...p, gifts: undefined } : p));
+  let nextSettings = settings || {};
+  let section = (sections || []).find(isEle);
+  if (!section) {
+    section = { id: newSectionId, name: "Ele" };
+    nextSettings = { ...nextSettings, wishlistSections: [...(sections || []), section] };
   }
-  const page = list[idx];
-  const have = new Set((page.gifts || []).map((g) => g && g.id));
-  const missing = SEED_GIFTS.filter((g) => !have.has(g.id));
-  if (!missing.length) return { pages: list, changed: false, created: false };
-  const next = list.slice();
-  next[idx] = { ...page, gifts: [...(page.gifts || []), ...missing.map((g) => ({ ...g }))] };
-  return { pages: next, changed: true, created: false };
+  const have = new Set(shop.map((it) => it && it.id));
+  const add = gifts.filter((g) => !have.has(g.id)).map((g) => giftToItem(g, section.id));
+  const removedPage = nextPages.length !== pageList.length;
+  return {
+    pages: nextPages, shopping: add.length ? [...shop, ...add] : shop, settings: nextSettings, sectionId: section.id,
+    changedPages: removedPage || pageList.some((p) => isEle(p) && p.gifts), changedShopping: add.length > 0, changedSettings: nextSettings !== settings,
+  };
 }

@@ -18,7 +18,7 @@ import {
 import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { addShoppingList } from "./src/lib/wishlistImport.js";
-import { GIFT_STATUSES, addSeedGifts, emptyGift, giftsByStatus, normalizeGift } from "./src/lib/gifts.js";
+import { GIFT_STATUSES, emptyGift, giftToItem, giftsByStatus, isGiftItem, itemToGift, moveGiftsToWishlist, normalizeGift } from "./src/lib/gifts.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, albumsWithPiece, setPieceAlbums, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -1433,7 +1433,7 @@ const PROC_WISHLIST_MIGRATION_FLAG_KEY = "central:proc-wishlist-migration-v1";
 const PERSONALDEV_MIGRATION_FLAG_KEY = "central:personaldev-migration-v1";
 const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v2";
 const SHOPPING_LIST_FLAG_KEY = "central:lista-compras-1226";
-const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-v1";
+const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-wishlist-v2";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -8722,7 +8722,7 @@ function CustomPageView({ page, setPage }) {
     <div>
       <input className="cr-input cr-serif" value={page.name} onChange={(e) => setPage({ ...page, name: e.target.value })}
         style={{ fontSize: 28, fontWeight: 600, border: "none", background: "transparent", padding: 0, width: "100%" }} placeholder="Nome da página" />
-      <p className="cr-sub">Página sua: anotações, checklist, links e presentes. Tudo é salvo automaticamente.</p>
+      <p className="cr-sub">Página sua: anotações, checklist e links. Tudo é salvo automaticamente.</p>
 
       <div className="cr-grid cr-grid-2" style={{ marginTop: 14 }}>
         <div className="cr-card">
@@ -8763,7 +8763,6 @@ function CustomPageView({ page, setPage }) {
           </div>
         </div>
       </div>
-      <GiftsCard gifts={page.gifts || []} onChange={(gifts) => setPage({ ...page, gifts })} />
     </div>
   );
 }
@@ -12156,7 +12155,7 @@ function ShoppingView({ shopping, setShopping, settings, setSettings, originTarg
     setNamingSection(null);
   };
 
-  const withKind = shopping.filter((s) => !s.archived).map((s) => {
+  const withKind = shopping.filter((s) => !s.archived && !isGiftItem(s)).map((s) => {
     const kind = inferShoppingKind(s);
     const isProduct = kind === "rotina" || kind === "produto";
     return { ...s, _kind: kind, _section: shoppingSectionOf(s, sections), _status: isProduct ? productStatus(s) : (s.status || "desejado") };
@@ -12378,6 +12377,10 @@ function ShoppingView({ shopping, setShopping, settings, setSettings, originTarg
         </section>
       ) : (
       <>
+      {activeSection && (/^ele\b/i.test(activeSection.name.trim()) || shopping.some((it) => isGiftItem(it) && it.section === activeSection.id)) && (
+        <GiftsCard gifts={shopping.filter((it) => isGiftItem(it) && it.section === activeSection.id).map(itemToGift)}
+          onChange={(gifts) => setShopping([...shopping.filter((it) => !(isGiftItem(it) && it.section === activeSection.id)), ...gifts.map((g) => giftToItem(g, activeSection.id))])} />
+      )}
       <div className="cr-row" style={{ margin: "14px 0", flexWrap: "wrap" }}>
         <select className="cr-select" aria-label={`Filtrar ${activeSection?.name || ""} por tipo`} style={{ maxWidth: 190 }} value={filterKind} onChange={(e) => setSF({ kind: e.target.value })}>
           <option value="todos">Todos os tipos</option>
@@ -14635,10 +14638,12 @@ export default function App({ onSignOut }) {
         wardrobePhotosRef.current = map; setWardrobePhotosState(map); }
       setStudyAreasState(finalStudyAreas);
       let finalPages = pgs || [];
-      // Presentes (dez/2026): entram uma vez na página "Ele" (criada se não existir)
+      // Presentes (dez/2026): entram uma vez na seção "Ele" da Wishlist; a página "Ele" criada por engano sai
       if (!giftsFlag) {
-        const gs = addSeedGifts(finalPages, uid());
-        if (gs.changed) { finalPages = gs.pages; bg(storageSet(KEYS.pages, finalPages)); }
+        const gm = moveGiftsToWishlist({ pages: finalPages, shopping: finalShopping, settings: finalSettings, sections: wishlistSectionsAll(finalSettings), newSectionId: uid() });
+        if (gm.changedPages) { finalPages = gm.pages; bg(storageSet(KEYS.pages, finalPages)); }
+        if (gm.changedShopping) { finalShopping = gm.shopping; bg(storageSet(KEYS.shopping, finalShopping)); }
+        if (gm.changedSettings) { finalSettings = gm.settings; bg(storageSet(KEYS.settings, finalSettings)); }
         bg(storageSet(GIFTS_SEED_FLAG_KEY, true));
       }
       setPagesState(finalPages); setPlacesState(plc || []); setInvestmentsState(inv || []);
