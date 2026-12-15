@@ -18,6 +18,7 @@ import {
 import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { addShoppingList } from "./src/lib/wishlistImport.js";
+import { GIFT_STATUSES, addSeedGifts, emptyGift, giftsByStatus, normalizeGift } from "./src/lib/gifts.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, albumsWithPiece, setPieceAlbums, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
@@ -1432,6 +1433,7 @@ const PROC_WISHLIST_MIGRATION_FLAG_KEY = "central:proc-wishlist-migration-v1";
 const PERSONALDEV_MIGRATION_FLAG_KEY = "central:personaldev-migration-v1";
 const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v2";
 const SHOPPING_LIST_FLAG_KEY = "central:lista-compras-1226";
+const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-v1";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -8720,7 +8722,7 @@ function CustomPageView({ page, setPage }) {
     <div>
       <input className="cr-input cr-serif" value={page.name} onChange={(e) => setPage({ ...page, name: e.target.value })}
         style={{ fontSize: 28, fontWeight: 600, border: "none", background: "transparent", padding: 0, width: "100%" }} placeholder="Nome da página" />
-      <p className="cr-sub">Página sua: anotações, checklist e links. Tudo é salvo automaticamente.</p>
+      <p className="cr-sub">Página sua: anotações, checklist, links e presentes. Tudo é salvo automaticamente.</p>
 
       <div className="cr-grid cr-grid-2" style={{ marginTop: 14 }}>
         <div className="cr-card">
@@ -8761,7 +8763,94 @@ function CustomPageView({ page, setPage }) {
           </div>
         </div>
       </div>
+      <GiftsCard gifts={page.gifts || []} onChange={(gifts) => setPage({ ...page, gifts })} />
     </div>
+  );
+}
+
+const fmtGiftDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? d.split("-").reverse().join("/") : "");
+
+function GiftsCard({ gifts, onChange }) {
+  const [tab, setTab] = useState("dei");
+  const [editing, setEditing] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const list = giftsByStatus(gifts, tab);
+  const count = (id) => giftsByStatus(gifts, id).length;
+  const save = (g) => {
+    const item = normalizeGift({ ...g, id: g.id || uid() });
+    onChange(gifts.some((x) => x.id === item.id) ? gifts.map((x) => (x.id === item.id ? item : x)) : [...gifts, item]);
+    setEditing(null); setTab(item.status);
+  };
+  return (
+    <div className="cr-card" style={{ marginTop: 14 }}>
+      <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        <h3 className="cr-serif" style={{ margin: 0, fontSize: 15 }}>Presentes</h3>
+        <button type="button" className="cr-btn primary" onClick={() => setEditing(emptyGift(tab))}><Plus size={13} /> Adicionar presente</button>
+      </div>
+      <div className="cr-row" style={{ gap: 6, margin: "10px 0 12px", flexWrap: "wrap" }}>
+        {GIFT_STATUSES.map(([id, label]) => (
+          <button key={id} type="button" className={`cr-btn ${tab === id ? "primary" : ""}`} aria-pressed={tab === id} onClick={() => setTab(id)}>{label} ({count(id)})</button>
+        ))}
+      </div>
+      {list.length === 0 && <p className="cr-empty">{tab === "dei" ? "Nenhum presente dado anotado ainda." : "Nenhuma ideia de presente ainda. Anote aqui o que quer dar."}</p>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 12 }}>
+        {list.map((g) => (
+          <div key={g.id} style={{ border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden", background: "#fff", display: "flex", flexDirection: "column" }}>
+            <button type="button" onClick={() => setEditing(g)} style={{ border: 0, padding: 0, background: "#F6F2EA", cursor: "pointer" }} aria-label={`Editar ${g.name || "presente"}`}>
+              {g.image ? <img src={g.image} alt={g.name} style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "contain", display: "block", background: "#fff" }} />
+                : <div style={{ aspectRatio: "1 / 1", display: "grid", placeItems: "center", color: "var(--ink-soft)" }}><Gift size={34} /></div>}
+            </button>
+            <div style={{ padding: "8px 10px 10px", display: "flex", flexDirection: "column", gap: 3, flex: 1 }}>
+              <strong style={{ fontSize: 13.5, lineHeight: 1.3 }}>{g.name || "Presente"}</strong>
+              <span className="cr-sub" style={{ margin: 0, fontSize: 12.5 }}>
+                {[g.store, g.price && `R$ ${g.price}`, fmtGiftDate(g.date), g.occasion].filter(Boolean).join(" · ")}
+              </span>
+              {g.notes && <span style={{ fontSize: 12, color: "var(--ink-soft)", whiteSpace: "pre-wrap" }}>{g.notes}</span>}
+              <div className="cr-row" style={{ marginTop: "auto", paddingTop: 6, gap: 4, justifyContent: "space-between" }}>
+                {g.link ? <button type="button" className="cr-btn" style={{ fontSize: 12 }} onClick={() => openExternalLink(siteUrl(g.link))}><ExternalLink size={12} /> {g.store ? `Ver na ${g.store}` : "Ver o produto"}</button> : <span />}
+                <div className="cr-row" style={{ gap: 0 }}>
+                  <button type="button" className="cr-btn ghost" aria-label="Editar presente" onClick={() => setEditing(g)}><Pencil size={13} /></button>
+                  <button type="button" className="cr-btn ghost danger" aria-label="Excluir presente" onClick={() => setRemoving(g)}><Trash2 size={13} /></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      {editing && <GiftModal gift={editing} onSave={save} onClose={() => setEditing(null)} />}
+      {removing && <ConfirmModal title="Excluir presente" message={`Excluir "${removing.name || "presente"}"?`}
+        onCancel={() => setRemoving(null)} onConfirm={() => { onChange(gifts.filter((x) => x.id !== removing.id)); setRemoving(null); }} />}
+    </div>
+  );
+}
+
+function GiftModal({ gift, onSave, onClose }) {
+  const [form, setForm] = useState(() => normalizeGift(gift));
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const field = (label, control) => <div className="cr-field"><label className="cr-label">{label}</label>{control}</div>;
+  return (
+    <Modal title={gift.id ? "Editar presente" : "Novo presente"} onClose={onClose}>
+      {field("Situação", (
+        <div className="cr-row" style={{ gap: 6 }}>
+          {GIFT_STATUSES.map(([id, label]) => <button key={id} type="button" className={`cr-btn ${form.status === id ? "primary" : ""}`} aria-pressed={form.status === id} onClick={() => set({ status: id })}>{label}</button>)}
+        </div>
+      ))}
+      {field("Presente", <input className="cr-input" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ex.: colar, camiseta, livro…" />)}
+      <ImagePickerField label="Foto" value={form.image} onChange={(image) => set({ image })} />
+      <div className="cr-row" style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 160px" }}>{field("Onde comprei / onde comprar", <input className="cr-input" value={form.store} onChange={(e) => set({ store: e.target.value })} />)}</div>
+        <div style={{ flex: "1 1 120px" }}>{field("Valor (R$)", <input className="cr-input" inputMode="decimal" value={form.price} onChange={(e) => set({ price: e.target.value })} />)}</div>
+      </div>
+      {field("Link do produto", <input className="cr-input" type="url" value={form.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" />)}
+      <div className="cr-row" style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 160px" }}>{field(form.status === "dei" ? "Quando dei" : "Para quando", <input className="cr-input" type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} />)}</div>
+        <div style={{ flex: "1 1 160px" }}>{field("Ocasião", <input className="cr-input" value={form.occasion} onChange={(e) => set({ occasion: e.target.value })} placeholder="Aniversário, namoro, Natal…" />)}</div>
+      </div>
+      {field("Anotações", <textarea className="cr-textarea" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />)}
+      <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={!form.name.trim()} onClick={() => onSave({ ...form, name: form.name.trim() })}>
+        <Check size={15} /> Salvar presente
+      </button>
+    </Modal>
   );
 }
 
@@ -14283,7 +14372,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -14324,6 +14413,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(KEYS.careerHub, null), null),
         withTimeout(storageGet(AGENDA_IMPORT_FLAG_KEY, false), false),
         withTimeout(storageGet(SHOPPING_LIST_FLAG_KEY, false), false),
+        withTimeout(storageGet(GIFTS_SEED_FLAG_KEY, false), false),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -14544,7 +14634,14 @@ export default function App({ onSignOut }) {
         wardrobeRef.current = wardrobeValue; setWardrobeState(wardrobeValue);
         wardrobePhotosRef.current = map; setWardrobePhotosState(map); }
       setStudyAreasState(finalStudyAreas);
-      setPagesState(pgs || []); setPlacesState(plc || []); setInvestmentsState(inv || []);
+      let finalPages = pgs || [];
+      // Presentes (dez/2026): entram uma vez na página "Ele" (criada se não existir)
+      if (!giftsFlag) {
+        const gs = addSeedGifts(finalPages, uid());
+        if (gs.changed) { finalPages = gs.pages; bg(storageSet(KEYS.pages, finalPages)); }
+        bg(storageSet(GIFTS_SEED_FLAG_KEY, true));
+      }
+      setPagesState(finalPages); setPlacesState(plc || []); setInvestmentsState(inv || []);
       setTasksState(finalTasks); setGoalsState(finalGoals); setHabitsState(finalHabits); setFinanceState(finalFinance);
       setNotesState(finalNotes); setAreasState(ar); setAppsState(finalApps); setSettingsState(finalSettings);
       setStudyState(finalStudy); setCareerState(finalCareer); setCareerHubState(careerHubSaved); setRoutinesState(finalRoutines); setBeautyState(finalBeauty);
