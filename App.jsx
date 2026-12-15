@@ -4351,12 +4351,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             const usedPct = st.pct === null ? 0 : Math.min(100, Math.round(st.pct * 100));
             return (
               <>
-                <div className="cr-month-top">
-                  <SummaryBlock label="Entrou" value={fmtBRL(income)} valueStyle={{ color: "#5C7A56" }} onClick={() => showDetail("income")} />
-                  <SummaryBlock label="Saiu" value={fmtBRL(G.spent.total)} valueStyle={{ color: "#A1493C" }} onClick={() => showDetail("spent")} />
-                  <SummaryBlock label="Sobra" value={fmtBRL(G.balanceAfterSpent)} valueStyle={{ color: G.balanceAfterSpent >= 0 ? "#5C7A56" : "#A1493C" }} onClick={() => showDetail("balance")} />
-                </div>
-                <div className="cr-card" style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+                <div className="cr-card" style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
                   <PandaMood mood={st.mood} />
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                     <p className="cr-label" style={{ marginBottom: 4 }}>Como está seu mês</p>
