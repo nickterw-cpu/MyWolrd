@@ -19,6 +19,7 @@ import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { addShoppingList } from "./src/lib/wishlistImport.js";
 import { formatMoneyText, parseMoneyText } from "./src/lib/money.js";
+import { confirmReceipt as confirmReceiptEntry, findReceiptIncome, pendingReceipts, receiptDateFor } from "./src/lib/receipts.js";
 import { GIFT_STATUSES, emptyGift, giftToItem, giftsByStatus, isGiftItem, itemToGift, moveGiftsToWishlist, normalizeGift } from "./src/lib/gifts.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
@@ -5031,14 +5032,7 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
   const deductions = deductionRows.reduce((total, row) => total + (Number(row.amount) || 0), 0);
   const calculatedNet = Math.max(0, grossSalary + extraIncome - deductions);
   const expectedNet = Number(plan.netSalary) > 0 ? Number(plan.netSalary) : calculatedNet;
-  const receiptDate = (receipt) => {
-    if (!receipt.date) return "";
-    if (receipt.frequency !== "mensal") return receipt.date.slice(0, 7) === month ? receipt.date : "";
-    if (month < receipt.date.slice(0, 7)) return "";
-    const [year, monthNumber] = month.split("-").map(Number);
-    const lastDay = new Date(year, monthNumber, 0).getDate();
-    return `${month}-${String(Math.min(Number(receipt.date.slice(8, 10)), lastDay)).padStart(2, "0")}`;
-  };
+  const receiptDate = (receipt) => receiptDateFor(receipt, month);
   const scheduledMonthlyIncome = receipts.reduce((sum, receipt) => sum + (receiptDate(receipt) ? Number(receipt.amount) || 0 : 0), 0);
   const plannedIncome = receipts.length ? scheduledMonthlyIncome : expectedNet;
   const expectedAllocationTotal = allocations.reduce((total, allocation) =>
@@ -5122,11 +5116,7 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
         {receipts.map((receipt) => {
           const date = receiptDate(receipt);
           const eventId = month;
-          const matchingIncome = finance.find((transaction) => transaction.type === "entrada"
-            && transaction.status !== "cancelado"
-            && ((transaction.sourceRef?.type === "receiptSchedule"
-              && transaction.sourceRef.sourceId === receipt.id && transaction.sourceRef.eventId === eventId)
-              || (transaction.date === date && Number(transaction.amount) === Number(receipt.amount))));
+          const matchingIncome = findReceiptIncome(finance, receipt, eventId, date);
           const registered = !!matchingIncome;
           const received = matchingIncome && (!matchingIncome.status || matchingIncome.status === "pago");
           return (
@@ -5551,7 +5541,7 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
             {items.map((i) => (
               <div className="cr-list-row" key={i.id}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ textDecoration: i.status === "resgatado" ? "line-through" : "none" }}>{i.name}</div>
+                  <div style={{ textDecoration: i.status === "resgatado" ? "line-through" : "none" }}>{i.name || i.institution || "Aporte"}</div>
                   <div className="cr-sub" style={{ margin: 0 }}>{[i.institution, i.date ? fmtDateShort(i.date) : "", i.notes].filter(Boolean).join(" · ")}</div>
                 </div>
                 {i.status === "resgatado" && <span className="cr-chip">resgatado</span>}
@@ -5593,10 +5583,12 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
 
 function InvestmentModal({ item, categories, onSave, onClose }) {
   const [form, setForm] = useState(item || { name: "", amount: "", categoryId: categories[0]?.id || "", date: todayStr(), institution: "", status: "ativo", notes: "" });
-  const autoStatus = useAutoSave(form, onSave, (f) => ({ ...f, amount: Number(f.amount) || 0 }));
+  // Nome é opcional: basta o valor para salvar.
+  const autoStatus = useAutoSave(form, onSave, (f) => ({ ...f, name: String(f.name || "").trim(), amount: Number(f.amount) || 0 }), undefined,
+    (f) => !!f.id || Number(f.amount) > 0 || !!String(f.name || "").trim());
   return (
     <Modal title={item ? "Editar investimento" : "Novo investimento"} onClose={onClose}>
-      <div className="cr-field"><label className="cr-label">Nome</label>
+      <div className="cr-field"><label className="cr-label">Nome (opcional)</label>
         <input className="cr-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="ex: Tesouro Selic, CDB…" /></div>
       <div className="cr-row">
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Valor (R$)</label>
@@ -8924,6 +8916,37 @@ function GiftModal({ gift, onSave, onClose }) {
       <button type="button" className="cr-btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={!form.name.trim()} onClick={() => onSave({ ...form, name: form.name.trim() })}>
         <Check size={15} /> Salvar presente
       </button>
+    </Modal>
+  );
+}
+
+// Aviso no dia: recebimentos previstos (Finanças > Planejamento) que já chegaram e falta confirmar.
+// "Lembrar depois" esconde o aviso até o dia seguinte.
+function ReceiptAlert({ settings, finance, setFinance, onOpenPlanning }) {
+  const today = todayStr();
+  const key = `central:receipt-alert-later:${today}`;
+  const [later, setLater] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  const pending = pendingReceipts(settings?.financePlan, finance, today);
+  if (later || pending.length === 0) return null;
+  const remindLater = () => { try { localStorage.setItem(key, "1"); } catch { /* só nesta visita */ } setLater(true); };
+  return (
+    <Modal size="small" title={pending.length === 1 ? "Seu dinheiro caiu?" : "Recebimentos para confirmar"} onClose={remindLater}>
+      <p className="cr-sub" style={{ marginTop: -4 }}>{pending.length === 1 ? "Este recebimento estava previsto e" : "Estes recebimentos estavam previstos e"} ainda não {pending.length === 1 ? "foi confirmado" : "foram confirmados"}. Confirme quando o dinheiro estiver na conta.</p>
+      {pending.map((p) => (
+        <div key={p.receipt.id} className="cr-list-row" style={{ alignItems: "center" }}>
+          <div style={{ flex: 1 }}>
+            <strong>{p.receipt.description}</strong>
+            <div className="cr-sub" style={{ margin: 0 }}>{fmtBRL(Number(p.receipt.amount) || 0)} · previsto para {fmtDateShort(p.date)}</div>
+          </div>
+          <button type="button" className="cr-btn primary" onClick={() => { setFinance(confirmReceiptEntry(finance, p)); notify(`${p.receipt.description} confirmado como recebido.`); }}>
+            <Check size={14} /> Confirmar
+          </button>
+        </div>
+      ))}
+      <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+        <button type="button" className="cr-btn ghost" onClick={() => { remindLater(); onOpenPlanning(pending[0].receipt.id); }}>Ver no Planejamento</button>
+        <button type="button" className="cr-btn" onClick={remindLater}>Lembrar amanhã</button>
+      </div>
     </Modal>
   );
 }
@@ -15204,6 +15227,8 @@ export default function App({ onSignOut }) {
       {pageModal && <PageNameModal item={pageModal === "new" ? null : pageModal} onSave={savePageName} onClose={() => setPageModal(null)} />}
       {confirmPage && <PageDeleteModal name={confirmPage.label} builtin={!confirmPage.custom} onConfirm={(wipe) => deletePage(confirmPage, wipe)} onCancel={() => setConfirmPage(null)} />}
       {renderManager()}
+      {loaded && <ReceiptAlert settings={settings} finance={finance} setFinance={setFinance}
+        onOpenPlanning={(id) => navigateToOrigin({ type: "receiptSchedule", sourceId: id })} />}
     </div>
     </ListsContext.Provider>
   );
