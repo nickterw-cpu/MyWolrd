@@ -18,6 +18,7 @@ import {
 import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { addShoppingList } from "./src/lib/wishlistImport.js";
+import { formatMoneyText, parseMoneyText } from "./src/lib/money.js";
 import { GIFT_STATUSES, emptyGift, giftToItem, giftsByStatus, isGiftItem, itemToGift, moveGiftsToWishlist, normalizeGift } from "./src/lib/gifts.js";
 import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
 import {
@@ -2199,6 +2200,18 @@ function Modal({ title, onClose, children, size }) {
   );
 }
 
+// Campo de valor em reais: mostra 1.345,50 (com pontuação) e entrega "1345.5" no onChange (event.target.value).
+function MoneyInput({ value, onChange, onFocus, onBlur, ...rest }) {
+  const [text, setText] = useState(null); // enquanto digita
+  const shown = text !== null ? text : formatMoneyText(value);
+  return (
+    <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={shown}
+      onFocus={(e) => { setText(formatMoneyText(value)); onFocus?.(e); }}
+      onChange={(e) => { setText(e.target.value); onChange?.({ target: { value: parseMoneyText(e.target.value) } }); }}
+      onBlur={(e) => { setText(null); onBlur?.(e); }} />
+  );
+}
+
 function ImagePickerField({ label, value, onChange, maxMB = 1.5 }) {
   const [error, setError] = useState("");
   const handleFile = (e) => {
@@ -2294,7 +2307,7 @@ function pickGreeting(now) {
   return list[idx];
 }
 
-function DonutChart({ data, size = 200, thickness = 32 }) {
+function DonutChart({ data, size = 200, thickness = 32, format = (n) => Number(n || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) }) {
   const [hover, setHover] = useState(null);
   const total = data.reduce((s, d) => s + d.value, 0) || 1;
   const radius = size / 2;
@@ -2322,7 +2335,7 @@ function DonutChart({ data, size = 200, thickness = 32 }) {
             onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === i ? null : i)} />
         ))}
         <text x={radius} y={radius - 4} textAnchor="middle" className="cr-serif" style={{ fontSize: 22, fill: "var(--ink)" }}>
-          {hover !== null ? `${slices[hover].pct}%` : total}
+          {hover !== null ? `${slices[hover].pct}%` : format(total)}
         </text>
         <text x={radius} y={radius + 16} textAnchor="middle" style={{ fontSize: 11, fill: "var(--ink-soft)" }}>
           {hover !== null ? slices[hover].label : "total"}
@@ -2334,7 +2347,7 @@ function DonutChart({ data, size = 200, thickness = 32 }) {
             onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
             <span style={{ width: 10, height: 10, borderRadius: 3, background: s.color, display: "inline-block" }} />
             <span style={{ fontSize: 13 }}>{s.label}</span>
-            <span className="cr-sub" style={{ margin: 0 }}>{s.value} ({s.pct}%)</span>
+            <span className="cr-sub" style={{ margin: 0 }}>{format(s.value)} ({s.pct}%)</span>
           </div>
         ))}
       </div>
@@ -4752,7 +4765,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                   {remaining > 0 && (
                     <div className="cr-row" style={{ marginTop: 12, alignItems: "end", flexWrap: "wrap" }}>
                       <div className="cr-field" style={{ flex: "1 1 160px" }}><label className="cr-label">Valor pago (R$)</label>
-                        <input type="number" min="0.01" max={remaining} step="0.01" className="cr-input" value={invoicePaymentAmount} onChange={(event) => setInvoicePaymentAmount(event.target.value)} /></div>
+                        <MoneyInput className="cr-input" value={invoicePaymentAmount} onChange={(event) => setInvoicePaymentAmount(event.target.value)} /></div>
                       <div className="cr-field" style={{ flex: "1 1 160px" }}><label className="cr-label">Data do pagamento</label>
                         <input type="date" max={todayStr()} className="cr-input" value={invoicePaymentDate} onChange={(event) => setInvoicePaymentDate(event.target.value)} /></div>
                       <button className="cr-btn primary" style={{ marginBottom: 12 }} disabled={!(Number(invoicePaymentAmount) > 0) || Number(invoicePaymentAmount) > remaining || invoicePaymentDate > todayStr()} onClick={registerInvoicePayment}>Registrar pagamento</button>
@@ -4797,21 +4810,42 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
         </div>
       )}
 
-      {tab === "fluxo" && (
-        <div>
-          <p className="cr-sub" style={{ margin: "14px 0" }}>Previsão a partir dos lançamentos agendados e pagos. Renda futura não é saldo disponível até ser recebida.</p>
-          <div className="cr-grid cr-grid-4">
-            {cashFlow.map((m, i) => (
-              <div className="cr-card" key={i}>
-                <p className="cr-label">{m.month}</p>
-                <p className="cr-sub" style={{ margin: "4px 0", color: "#5C7A56" }}>+{fmtBRL(m.income)}</p>
-                <p className="cr-sub" style={{ margin: "4px 0", color: "#A1493C" }}>-{fmtBRL(m.expense)}</p>
-                <p className="cr-serif" style={{ fontSize: 16, color: m.balance >= 0 ? "#5C7A56" : "#A1493C" }}>{fmtBRL(m.balance)}</p>
-              </div>
-            ))}
+      {tab === "fluxo" && (() => {
+        const max = Math.max(1, ...cashFlow.flatMap((m) => [m.income, Math.max(0, m.expense)]));
+        const total = cashFlow.reduce((t, m) => ({ income: t.income + m.income, expense: t.expense + m.expense }), { income: 0, expense: 0 });
+        const bar = (value, color) => (
+          <div style={{ height: 8, borderRadius: 99, background: "var(--line)", overflow: "hidden" }}>
+            <div style={{ width: `${Math.min(100, (Math.max(0, value) / max) * 100)}%`, height: "100%", background: color, borderRadius: 99 }} />
           </div>
-        </div>
-      )}
+        );
+        return (
+          <div style={{ marginTop: 14 }}>
+            <p className="cr-sub" style={{ margin: "0 0 14px" }}>Previsão dos próximos {cashFlow.length} meses a partir dos lançamentos agendados e pagos. Renda futura só vira saldo disponível depois de recebida.</p>
+            <div className="cr-grid cr-grid-3" style={{ marginBottom: 14 }}>
+              <div className="cr-card"><p className="cr-label" style={{ margin: 0 }}>Entradas previstas</p><p className="cr-serif" style={{ fontSize: 22, margin: "4px 0 0", color: "#5C7A56" }}>{fmtBRL(total.income)}</p></div>
+              <div className="cr-card"><p className="cr-label" style={{ margin: 0 }}>Saídas previstas</p><p className="cr-serif" style={{ fontSize: 22, margin: "4px 0 0", color: "#A1493C" }}>{fmtBRL(total.expense)}</p></div>
+              <div className="cr-card"><p className="cr-label" style={{ margin: 0 }}>Sobra no período</p><p className="cr-serif" style={{ fontSize: 22, margin: "4px 0 0", color: total.income - total.expense >= 0 ? "#5C7A56" : "#A1493C" }}>{fmtBRL(total.income - total.expense)}</p></div>
+            </div>
+            <div className="cr-card">
+              {cashFlow.map((m, i) => (
+                <div key={i} style={{ padding: "14px 0", borderTop: i ? "1px solid var(--line)" : "none" }}>
+                  <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+                    <strong className="cr-serif" style={{ fontSize: 16, textTransform: "capitalize" }}>{m.month}{i === 0 && selectedMonth === todayStr().slice(0, 7) && <span className="cr-chip" style={{ marginLeft: 8, fontSize: 11 }}>mês atual</span>}</strong>
+                    <span style={{ textAlign: "right" }}>
+                      <span className="cr-label" style={{ margin: 0, display: "block" }}>Saldo</span>
+                      <strong className="cr-serif" style={{ fontSize: 18, color: m.balance >= 0 ? "#5C7A56" : "#A1493C" }}>{fmtBRL(m.balance)}</strong>
+                    </span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "70px 1fr auto", gap: "6px 10px", alignItems: "center", fontSize: 13 }}>
+                    <span className="cr-sub" style={{ margin: 0 }}>Entradas</span>{bar(m.income, "#5C7A56")}<span style={{ color: "#5C7A56", fontWeight: 600, textAlign: "right" }}>+{fmtBRL(m.income)}</span>
+                    <span className="cr-sub" style={{ margin: 0 }}>Saídas</span>{bar(m.expense, "#A1493C")}<span style={{ color: "#A1493C", fontWeight: 600, textAlign: "right" }}>−{fmtBRL(m.expense)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {tab === "investimentos" && <InvestmentsPanel investments={investments} setInvestments={setInvestments} settings={settings} setSettings={setSettings}
         finance={finance} month={selectedMonth} setMonth={setSelectedMonth} />}
@@ -4986,6 +5020,7 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
   const allocations = Array.isArray(plan.allocations) ? plan.allocations : [];
   const receipts = Array.isArray(plan.receipts) ? plan.receipts : [];
   const [receiptDraft, setReceiptDraft] = useState({ description: "", amount: "", date: todayStr(), frequency: "mensal" });
+  const [editingReceiptId, setEditingReceiptId] = useState(null);
   const grossSalary = Number(plan.grossSalary) || 0;
   const extraIncome = Number(plan.extraIncome) || 0;
   const deductionRows = Array.isArray(plan.deductions)
@@ -5030,8 +5065,23 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
   }, [receiptTarget, onReceiptTargetHandled]);
   const addReceipt = () => {
     if (!receiptDraft.description.trim() || !(Number(receiptDraft.amount) > 0) || !receiptDraft.date) return;
-    setPlan({ receipts: [...receipts, { ...receiptDraft, id: uid(), description: receiptDraft.description.trim(), amount: Number(receiptDraft.amount) }] });
+    const row = { ...receiptDraft, description: receiptDraft.description.trim(), amount: Number(receiptDraft.amount) };
+    setPlan({ receipts: editingReceiptId
+      ? receipts.map((receipt) => (receipt.id === editingReceiptId ? { ...receipt, ...row, id: receipt.id } : receipt))
+      : [...receipts, { ...row, id: uid() }] });
     setReceiptDraft({ description: "", amount: "", date: todayStr(), frequency: "mensal" });
+    setEditingReceiptId(null);
+  };
+  const startEditReceipt = (receipt) => {
+    setEditingReceiptId(receipt.id);
+    setReceiptDraft({ description: receipt.description || "", amount: String(receipt.amount ?? ""), date: receipt.date || todayStr(), frequency: receipt.frequency || "mensal" });
+    setTimeout(() => document.getElementById("finance-receipt-form")?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+  };
+  const cancelEditReceipt = () => { setEditingReceiptId(null); setReceiptDraft({ description: "", amount: "", date: todayStr(), frequency: "mensal" }); };
+  // Lançamento de entrada que já existe (pendente/agendado): confirmar marca como recebido (pago), sem criar outro.
+  const confirmReceipt = (transaction, date) => {
+    if (!manualFinance.some((entry) => entry.id === transaction.id)) return;
+    setFinance(manualFinance.map((entry) => (entry.id === transaction.id ? { ...entry, status: "pago", date: entry.date || date } : entry)));
   };
   const removeReceipt = (id) => setPlan({ receipts: receipts.filter((receipt) => receipt.id !== id) });
   const registerReceipt = (receipt, date) => {
@@ -5086,33 +5136,40 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
                 <div className="cr-sub" style={{ margin: 0 }}>{date ? fmtDateShort(date) : "Não previsto neste mês"} · {receipt.frequency === "mensal" ? "Mensal" : "Pontual"}</div>
               </div>
               <strong>{fmtBRL(receipt.amount)}</strong>
-              {date && (registered
-                ? <span className="cr-chip" style={received ? { background: "#E3EBDF", color: "#4F6B49" } : undefined}>{received ? "Recebido" : "Lançamento pendente"}</span>
-                : <button className="cr-btn" disabled={date > todayStr()} onClick={() => registerReceipt(receipt, date)}>Registrar recebimento</button>)}
+              {date && (received
+                ? <span className="cr-chip" style={{ background: "#E3EBDF", color: "#4F6B49" }}>Recebido</span>
+                : registered
+                  ? <button className="cr-btn primary" disabled={date > todayStr() || !manualFinance.some((entry) => entry.id === matchingIncome.id)}
+                      title={date > todayStr() ? `Libera em ${fmtDateShort(date)}` : "Marca o lançamento que já existe como recebido"}
+                      onClick={() => confirmReceipt(matchingIncome, date)}>Confirmar recebimento</button>
+                  : <button className="cr-btn" disabled={date > todayStr()} title={date > todayStr() ? `Libera em ${fmtDateShort(date)}` : undefined} onClick={() => registerReceipt(receipt, date)}>Registrar recebimento</button>)}
+              <button className="cr-btn ghost" aria-label="Editar recebimento previsto" title="Editar" onClick={() => startEditReceipt(receipt)}><Pencil size={13} /></button>
               <button className="cr-btn ghost danger" aria-label="Remover recebimento previsto" onClick={() => removeReceipt(receipt.id)}><Trash2 size={13} /></button>
             </div>
           );
         })}
-        <div className="cr-grid cr-grid-4" style={{ marginTop: 10 }}>
+        {editingReceiptId && <p className="cr-label" style={{ margin: "12px 0 0" }}>Editando "{receipts.find((r) => r.id === editingReceiptId)?.description}"</p>}
+        <div className="cr-grid cr-grid-4" style={{ marginTop: 10 }} id="finance-receipt-form">
           <div className="cr-field"><label className="cr-label">Descrição</label><input className="cr-input" value={receiptDraft.description} onChange={(event) => setReceiptDraft({ ...receiptDraft, description: event.target.value })} placeholder="Salário, adiantamento…" /></div>
-          <div className="cr-field"><label className="cr-label">Valor recebido (R$)</label><input type="number" min="0.01" step="0.01" className="cr-input" value={receiptDraft.amount} onChange={(event) => setReceiptDraft({ ...receiptDraft, amount: event.target.value })} /></div>
+          <div className="cr-field"><label className="cr-label">Valor recebido (R$)</label><MoneyInput className="cr-input" value={receiptDraft.amount} onChange={(event) => setReceiptDraft({ ...receiptDraft, amount: event.target.value })} /></div>
           <div className="cr-field"><label className="cr-label">Data</label><input type="date" className="cr-input" value={receiptDraft.date} onChange={(event) => setReceiptDraft({ ...receiptDraft, date: event.target.value })} /></div>
           <div className="cr-field"><label className="cr-label">Frequência</label>
             <select className="cr-select" value={receiptDraft.frequency} onChange={(event) => setReceiptDraft({ ...receiptDraft, frequency: event.target.value })}>
               <option value="mensal">Mensal</option><option value="pontual">Pontual</option>
             </select></div>
         </div>
-        <button className="cr-btn primary" disabled={!receiptDraft.description.trim() || !(Number(receiptDraft.amount) > 0) || !receiptDraft.date} onClick={addReceipt}><Plus size={13} /> Adicionar recebimento</button>
+        <button className="cr-btn primary" disabled={!receiptDraft.description.trim() || !(Number(receiptDraft.amount) > 0) || !receiptDraft.date} onClick={addReceipt}>{editingReceiptId ? <><Check size={13} /> Salvar alterações</> : <><Plus size={13} /> Adicionar recebimento</>}</button>
+        {editingReceiptId && <button className="cr-btn ghost" style={{ marginLeft: 6 }} onClick={cancelEditReceipt}>Cancelar</button>}
       </div>
       <div className="cr-grid cr-grid-3" style={{ marginBottom: 16 }}>
         <div className="cr-card">
           <p className="cr-label">Salário bruto mensal</p>
-          <input type="number" min="0" step="0.01" className="cr-input" value={plan.grossSalary ?? ""}
+          <MoneyInput className="cr-input" value={plan.grossSalary ?? ""}
             onChange={(event) => setPlan({ grossSalary: event.target.value })} aria-label="Salário bruto mensal" />
         </div>
         <div className="cr-card">
           <p className="cr-label">Renda extra prevista</p>
-          <input type="number" min="0" step="0.01" className="cr-input" value={plan.extraIncome ?? ""}
+          <MoneyInput className="cr-input" value={plan.extraIncome ?? ""}
             onChange={(event) => setPlan({ extraIncome: event.target.value })} aria-label="Renda extra prevista" />
         </div>
         <div className="cr-card">
@@ -5124,7 +5181,7 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
             <div className="cr-row" key={row.id} style={{ marginTop: 8 }}>
               <input className="cr-input" aria-label="Nome do desconto" placeholder="Ex.: INSS, plano de saúde"
                 value={row.description || ""} onChange={(event) => updateDeduction(row.id, { description: event.target.value })} />
-              <input type="number" min="0" step="0.01" className="cr-input" aria-label="Valor do desconto"
+              <MoneyInput className="cr-input" aria-label="Valor do desconto"
                 value={row.amount ?? ""} onChange={(event) => updateDeduction(row.id, { amount: event.target.value })} />
               <button type="button" className="cr-btn ghost danger" aria-label="Remover desconto" onClick={() => removeDeduction(row.id)}><Trash2 size={13} /></button>
             </div>
@@ -5134,7 +5191,7 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
         </div>
         <div className="cr-card">
           <p className="cr-label">Salário líquido esperado (opcional)</p>
-          <input type="number" min="0" step="0.01" className="cr-input" value={plan.netSalary ?? ""}
+          <MoneyInput className="cr-input" value={plan.netSalary ?? ""}
             onChange={(event) => setPlan({ netSalary: event.target.value })} aria-label="Salário líquido esperado" />
           <p className="cr-sub" style={{ margin: "6px 0 0" }}>Estimativa calculada: {fmtBRL(calculatedNet)}.</p>
         </div>
@@ -5188,7 +5245,7 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
               </div>
               <div className="cr-field">
                 <label className="cr-label">{allocation.mode === "fixed" ? "Valor mensal (R$)" : "Percentual (%)"}</label>
-                <input type="number" min="0" step="0.01" className="cr-input" value={allocation.amount ?? ""}
+                <MoneyInput className="cr-input" value={allocation.amount ?? ""}
                   onChange={(event) => updateAllocation(allocation.id, { amount: event.target.value })} />
               </div>
               <div className="cr-field">
@@ -5366,14 +5423,14 @@ function InvestmentGoalCard({ investments, finance, settings, setSettings, month
       <div className="cr-row" style={{ gap: 12, flexWrap: "wrap", marginTop: 10 }}>
         <div className="cr-field" style={{ flex: "1 1 180px", margin: 0 }}>
           <label className="cr-label">Meta padrão (R$ por mês)</label>
-          <input type="number" min="0" step="0.01" className="cr-input" aria-label="Meta padrão de investimento mensal"
+          <MoneyInput className="cr-input" aria-label="Meta padrão de investimento mensal"
             value={defaultDraft ?? (defaultGoal.amount ?? "")} placeholder="Ex.: 500"
             onChange={(e) => setDefaultDraft(e.target.value)} onBlur={commitDefault} onKeyDown={onEnter(commitDefault)} />
           <p className="cr-sub" style={{ margin: "4px 0 0", fontSize: 12 }}>Vale de {monthLabel(month)} em diante. Os meses anteriores mantêm a meta que tinham.</p>
         </div>
         <div className="cr-field" style={{ flex: "1 1 180px", margin: 0 }}>
           <label className="cr-label">Meta só de {monthLabel(month)} (R$)</label>
-          <input type="number" min="0" step="0.01" className="cr-input" aria-label={`Meta de investimento de ${monthLabel(month)}`}
+          <MoneyInput className="cr-input" aria-label={`Meta de investimento de ${monthLabel(month)}`}
             value={monthDraft ?? (monthGoal ?? "")} placeholder={defaultGoal.amount !== null ? `Padrão: ${fmtBRL(defaultGoal.amount)}` : "Opcional"}
             onChange={(e) => setMonthDraft(e.target.value)} onBlur={commitMonth} onKeyDown={onEnter(commitMonth)} />
           <p className="cr-sub" style={{ margin: "4px 0 0", fontSize: 12 }}>
@@ -5465,7 +5522,7 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
       <div className="cr-grid cr-grid-2" style={{ marginBottom: 18 }}>
         <div className="cr-card">
           <h3 className="cr-serif" style={{ margin: "0 0 10px", fontSize: 15 }}>Para onde está indo o dinheiro</h3>
-          {donutData.length === 0 ? <p className="cr-empty">Nenhum investimento cadastrado ainda.</p> : <DonutChart data={donutData} size={190} />}
+          {donutData.length === 0 ? <p className="cr-empty">Nenhum investimento cadastrado ainda.</p> : <DonutChart data={donutData} size={190} format={(n) => formatMoneyText(Math.round(n * 100) / 100)} />}
         </div>
         <div className="cr-card">
           <h3 className="cr-serif" style={{ margin: "0 0 10px", fontSize: 15 }}>Por objetivo</h3>
@@ -5543,7 +5600,7 @@ function InvestmentModal({ item, categories, onSave, onClose }) {
         <input className="cr-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="ex: Tesouro Selic, CDB…" /></div>
       <div className="cr-row">
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Valor (R$)</label>
-          <input type="number" className="cr-input" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div>
+          <MoneyInput className="cr-input" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div>
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Data</label>
           <input type="date" className="cr-input" value={form.date || ""} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
       </div>
@@ -5625,7 +5682,7 @@ function FinanceEntryFields({ form, setForm, mode = "new", allowStructure = true
           <label className="cr-label">{allowStructure && isCredit && Number(form.installmentsCount) > 1
             ? (form.amountMode === "parcela" ? "Valor de cada parcela (R$)" : "Valor total da compra (R$)")
             : form.type === "saida" && form.status === "pago" ? "Valor real pago (R$)" : "Valor do lançamento / previsto (R$)"}</label>
-          <input type="number" min="0.01" step="0.01" className="cr-input" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+          <MoneyInput className="cr-input" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
         </div>
         <div className="cr-field" style={{ flex: 1 }}>
           <label className="cr-label">{isCreditPurchase ? "Data da compra" : form.type === "saida" && form.status !== "pago" ? "Vencimento previsto" : "Data do lançamento / pagamento"}</label>
@@ -5634,7 +5691,7 @@ function FinanceEntryFields({ form, setForm, mode = "new", allowStructure = true
       {form.type === "saida" && (
         <div className="cr-field">
           <label className="cr-label">Valor previsto original (R$), se diferente</label>
-          <input type="number" min="0" step="0.01" className="cr-input" value={form.plannedAmount ?? ""}
+          <MoneyInput className="cr-input" value={form.plannedAmount ?? ""}
             onChange={(e) => setForm({ ...form, plannedAmount: e.target.value })} placeholder="Opcional" />
         </div>
       )}
@@ -5946,6 +6003,21 @@ function MiniBarChartFinance({ data, height = 280 }) {
   );
 }
 
+// Cabeçalho de quadro recolhível (seta + título + contagem); começa recolhido.
+function FoldHeader({ open, onToggle, title, count, right }) {
+  return (
+    <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+      <button type="button" onClick={onToggle} aria-expanded={open}
+        style={{ border: 0, background: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, color: "inherit", font: "inherit" }}>
+        <ChevronRight size={16} style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
+        <span className="cr-serif" style={{ fontSize: 16, fontWeight: 600 }}>{title}</span>
+        <span className="cr-sub" style={{ margin: 0 }}>({count})</span>
+      </button>
+      {right}
+    </div>
+  );
+}
+
 function AccountsCardsPanel({ accounts, setAccounts, cards, setCards, settings, setSettings, finance, invoiceMonth }) {
   const [editingAccount, setEditingAccount] = useState(null);
   const [editingCard, setEditingCard] = useState(null);
@@ -5961,39 +6033,11 @@ function AccountsCardsPanel({ accounts, setAccounts, cards, setCards, settings, 
     setNewMethod("");
   };
   const removeMethod = (m) => setSettings({ ...settings, paymentMethods: methods.filter((x) => x !== m) });
+  const [accountsOpen, toggleAccounts] = useSavedOpen("finance-accounts");
+  const [methodsOpen, toggleMethods] = useSavedOpen("finance-payment-methods");
 
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="cr-card" style={{ marginBottom: 16 }}>
-        <div className="cr-row" style={{ justifyContent: "space-between" }}>
-          <h3 className="cr-serif" style={{ margin: 0, fontSize: 16 }}>Contas</h3>
-          <button className="cr-btn" onClick={() => setEditingAccount("new")}><Plus size={13} /> Nova conta</button>
-        </div>
-        {accounts.length === 0 && <p className="cr-empty">Nenhuma conta cadastrada.</p>}
-        {accounts.map((a) => (
-          (() => {
-            const posted = finance.filter((entry) => entry.accountId === a.id && entry.status !== "cancelado"
-              && (!entry.status || entry.status === "pago"));
-            const balance = posted.reduce((total, entry) => total + (entry.type === "entrada" ? 1 : -1) * Number(entry.amount || 0), 0);
-            return (
-              <div className="cr-account-row" key={a.id}>
-                <div className="cr-account-row-head">
-                  <span className="cr-list-title">{a.name}</span>
-                  <div className="cr-account-row-actions">
-                    <button className="cr-btn ghost" aria-label={`Editar ${a.name}`} onClick={() => setEditingAccount(a)}><Pencil size={13} /></button>
-                    <button className="cr-btn ghost danger" aria-label={`Excluir ${a.name}`} onClick={() => setAccounts(accounts.filter((x) => x.id !== a.id))}><Trash2 size={13} /></button>
-                  </div>
-                </div>
-                <div className="cr-account-row-meta">
-                  <span className="cr-chip">{a.type}</span>
-                  <span className="cr-chip">Saldo registrado: {fmtBRL(balance)}</span>
-                </div>
-              </div>
-            );
-          })()
-        ))}
-      </div>
-
       <div className="cr-card" style={{ marginBottom: 16 }}>
         <div className="cr-row" style={{ justifyContent: "space-between" }}>
           <h3 className="cr-serif" style={{ margin: 0, fontSize: 16 }}>Cartões</h3>
@@ -6035,8 +6079,38 @@ function AccountsCardsPanel({ accounts, setAccounts, cards, setCards, settings, 
         ))}
       </div>
 
-      <div className="cr-card">
-        <h3 className="cr-serif" style={{ marginTop: 0, fontSize: 16 }}>Formas de pagamento</h3>
+      <div className="cr-card" style={{ marginBottom: 16 }}>
+        <FoldHeader open={accountsOpen} onToggle={toggleAccounts} title="Contas" count={accounts.length}
+          right={accountsOpen && <button className="cr-btn" onClick={() => setEditingAccount("new")}><Plus size={13} /> Nova conta</button>} />
+        {accountsOpen && (<>
+        {accounts.length === 0 && <p className="cr-empty">Nenhuma conta cadastrada.</p>}
+        {accounts.map((a) => (
+          (() => {
+            const posted = finance.filter((entry) => entry.accountId === a.id && entry.status !== "cancelado"
+              && (!entry.status || entry.status === "pago"));
+            const balance = posted.reduce((total, entry) => total + (entry.type === "entrada" ? 1 : -1) * Number(entry.amount || 0), 0);
+            return (
+              <div className="cr-account-row" key={a.id}>
+                <div className="cr-account-row-head">
+                  <span className="cr-list-title">{a.name}</span>
+                  <div className="cr-account-row-actions">
+                    <button className="cr-btn ghost" aria-label={`Editar ${a.name}`} onClick={() => setEditingAccount(a)}><Pencil size={13} /></button>
+                    <button className="cr-btn ghost danger" aria-label={`Excluir ${a.name}`} onClick={() => setAccounts(accounts.filter((x) => x.id !== a.id))}><Trash2 size={13} /></button>
+                  </div>
+                </div>
+                <div className="cr-account-row-meta">
+                  <span className="cr-chip">{a.type}</span>
+                  <span className="cr-chip">Saldo registrado: {fmtBRL(balance)}</span>
+                </div>
+              </div>
+            );
+          })()
+        ))}
+        </>)}
+      </div>
+      <div className="cr-card" style={{ marginBottom: 16 }}>
+        <FoldHeader open={methodsOpen} onToggle={toggleMethods} title="Formas de pagamento" count={methods.length} />
+        {methodsOpen && (<div style={{ marginTop: 10 }}>
         <div className="cr-row" style={{ flexWrap: "wrap", marginBottom: 10 }}>
           {methods.map((m) => (
             <span key={m} className="cr-chip">{m}
@@ -6048,6 +6122,7 @@ function AccountsCardsPanel({ accounts, setAccounts, cards, setCards, settings, 
           <input className="cr-input" style={{ maxWidth: 200 }} placeholder="Nova forma de pagamento" value={newMethod} onChange={(e) => setNewMethod(e.target.value)} />
           <button className="cr-btn" onClick={addMethod}><Plus size={13} /></button>
         </div>
+        </div>)}
       </div>
 
       {editingAccount && <AccountModal item={editingAccount === "new" ? null : editingAccount} onSave={saveAccount} onClose={() => setEditingAccount(null)} />}
@@ -6115,7 +6190,7 @@ function CardModal({ item, invoiceMonth = todayStr().slice(0, 7), onSave, onClos
         <input className="cr-input" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} /></div>
       <div className="cr-row">
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Limite (R$)</label>
-          <input type="number" className="cr-input" value={form.limit} onChange={(e) => setForm({ ...form, limit: e.target.value })} /></div>
+          <MoneyInput className="cr-input" value={form.limit} onChange={(e) => setForm({ ...form, limit: e.target.value })} /></div>
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Dia de fechamento</label>
           <input type="number" min="1" max="31" className="cr-input" value={form.closingDay} onChange={(e) => setForm({ ...form, closingDay: e.target.value })} /></div>
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Dia de vencimento</label>
@@ -6129,7 +6204,7 @@ function CardModal({ item, invoiceMonth = todayStr().slice(0, 7), onSave, onClos
             invoiceAmount: String(form.invoiceAmounts?.[e.target.value] ?? 0),
           })} /></div>
         <div className="cr-field" style={{ flex: 1, minWidth: 150 }}><label className="cr-label">Saldo já existente na fatura (R$)</label>
-          <input type="number" min="0" step="0.01" className="cr-input" value={form.invoiceAmount} onChange={(e) => setForm({
+          <MoneyInput className="cr-input" value={form.invoiceAmount} onChange={(e) => setForm({
             ...form,
             invoiceAmount: e.target.value,
             invoiceAmounts: { ...(form.invoiceAmounts || {}), [form.invoiceMonth]: e.target.value },
@@ -6763,7 +6838,7 @@ function CourseModal({ item, areaId, areas, onSave, onClose }) {
           </select></div>
         {form.paymentMode === "pago" && (
           <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Valor (R$) · obrigatório</label>
-            <input type="number" min="0.01" step="0.01" required aria-required="true" className="cr-input" value={form.price || ""} onChange={(e) => setForm({ ...form, price: e.target.value })} /></div>
+            <MoneyInput required aria-required="true" className="cr-input" value={form.price || ""} onChange={(e) => setForm({ ...form, price: e.target.value })} /></div>
         )}
       </div>
       <div className="cr-field"><label className="cr-label">Prioridade</label>
@@ -11025,7 +11100,7 @@ function RegistrarRealizacaoModal({ item, onSave, onClose }) {
           <input className="cr-input" value={form.clinic} onChange={(e) => setForm({ ...form, clinic: e.target.value })} /></div>
       </div>
       <div className="cr-field"><label className="cr-label">Valor (R$)</label>
-        <input type="number" className="cr-input" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} /></div>
+        <MoneyInput className="cr-input" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} /></div>
       <div className="cr-field"><label className="cr-label">Resultado</label>
         <input className="cr-input" value={form.result} onChange={(e) => setForm({ ...form, result: e.target.value })} /></div>
       <div className="cr-field"><label className="cr-label">Observações</label>
@@ -11156,7 +11231,7 @@ function BeautyModal({ item, places, onSave, onClose, onRegister, placeTools, me
       <FormSection title="Financeiro" />
       <div className="cr-row" style={{ flexWrap: "wrap" }}>
         <div className="cr-field" style={{ flex: "1 1 150px" }}><label className="cr-label">Valor por sessão (R$)</label>
-          <input type="number" className="cr-input" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} /></div>
+          <MoneyInput className="cr-input" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} /></div>
         <div className="cr-field" style={{ flex: "1 1 150px" }}><label className="cr-label">Número de sessões</label>
           <input type="number" min="1" className="cr-input" value={form.plannedSessions || ""} placeholder="1"
             onChange={(event) => setForm({ ...form, plannedSessions: Number(event.target.value) || "", plannedSessionsAuto: false })} />
@@ -12634,7 +12709,7 @@ function SourceExpenseModal({ item, title, amount, onSave, onClose, allowNoAmoun
       <div className="cr-field"><label className="cr-label">Data da despesa</label>
         <input type="date" max={todayStr()} className="cr-input" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} /></div>
       <div className="cr-field"><label className="cr-label">Valor realmente pago (R$){allowNoAmount ? " · opcional" : ""}</label>
-        <input type="number" min="0.01" step="0.01" className="cr-input" value={form.amount}
+        <MoneyInput className="cr-input" value={form.amount}
           onChange={(event) => setForm({ ...form, amount: event.target.value })} /></div>
       <div className="cr-field"><label className="cr-label">Observação (opcional)</label>
         <input className="cr-input" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></div>
@@ -12686,7 +12761,7 @@ function ShoppingModal({ item, defaultKind, defaultSection = "wishlist", section
       <ImagePickerField label="Imagem do produto (opcional)" value={form.image || ""} onChange={(image) => setForm({ ...form, image })} />
       <div className="cr-row">
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Preço (R$)</label>
-          <input type="number" className="cr-input" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></div>
+          <MoneyInput className="cr-input" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></div>
         {!isRoutine && (
           <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Prioridade</label>
             <ManagedSelect listKey="priority" value={form.priority} onChange={(v) => setForm({ ...form, priority: v })} /></div>
@@ -12947,7 +13022,7 @@ function HobbyModal({ item, onSave, onClose }) {
           <input className="cr-input" value={expenseDraft.description} onChange={(event) => setExpenseDraft({ ...expenseDraft, description: event.target.value })} placeholder="Mensalidade, uniforme, inscrição…" /></div>
         <div className="cr-row">
           <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Valor (R$)</label>
-            <input type="number" min="0.01" step="0.01" className="cr-input" value={expenseDraft.amount} onChange={(event) => setExpenseDraft({ ...expenseDraft, amount: event.target.value })} /></div>
+            <MoneyInput className="cr-input" value={expenseDraft.amount} onChange={(event) => setExpenseDraft({ ...expenseDraft, amount: event.target.value })} /></div>
           <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Data</label>
             <input type="date" className="cr-input" value={expenseDraft.date} onChange={(event) => setExpenseDraft({ ...expenseDraft, date: event.target.value })} /></div>
           <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Frequência</label>
