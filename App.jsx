@@ -1866,6 +1866,26 @@ const GlobalStyle = () => (
     .cr-cheer { text-align: center; padding: 4px 0 6px; }
     .cr-cheer-icon { width: 56px; height: 56px; border-radius: 50%; display: inline-grid; place-items: center; background: #E6EFE3; color: #4E7A5A; margin-bottom: 10px; }
     .cr-cheer-text { font-size: 20px; margin: 0 0 6px; color: #2F4A36; }
+    .cr-habit-today { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-top: 16px; }
+    .cr-habit-today-count { font-size: 32px; margin: 0; line-height: 1.1; }
+    .cr-habit-today-count span { font-size: 15px; color: var(--ink-soft); }
+    .cr-habit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+    .cr-habit-card { display: flex; flex-direction: column; gap: 12px; }
+    .cr-habit-card.is-done { background: #F4F8F1; border-color: #D5E3CF; }
+    .cr-habit-head { display: flex; align-items: flex-start; gap: 8px; }
+    .cr-habit-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+    .cr-habit-name strong { font-size: 15px; font-weight: 600; }
+    .cr-habit-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--ink-soft); }
+    .cr-habit-streak { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 999px; background: #FBEBD4; color: #96631C; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+    .cr-habit-del { padding: 4px 6px; }
+    .cr-habit-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cr-habit-day { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0; cursor: pointer; font: inherit; color: inherit; }
+    .cr-habit-letter { font-size: 11px; color: var(--ink-soft); }
+    .cr-habit-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: var(--ink-soft); background: #F2ECE3; border: 1.5px solid transparent; }
+    .cr-habit-day.is-on .cr-habit-dot { background: #5C7A56; color: #fff; }
+    .cr-habit-day.is-today .cr-habit-dot { border-color: var(--ink); }
+    .cr-habit-day.is-today .cr-habit-letter { color: var(--ink); font-weight: 700; }
+    .cr-habit-cta { justify-content: center; }
     .cr-notice { display: flex; gap: 12px; padding: 14px 16px; margin-bottom: 12px; border-radius: 16px; border: 1px solid var(--line); background: #FBF8F3; }
     .cr-notice.is-alert { background: #FCF3F0; border-color: #EDCFC6; }
     .cr-notice-icon { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #EFE6DA; color: #7A6A58; }
@@ -3510,43 +3530,80 @@ function HabitsView({ habits, setHabits, areas }) {
     setHabits(habits.map((x) => x.id === h.id ? { ...x, log } : x));
   };
 
+  const today = days[days.length - 1];
+  const doneToday = habits.filter((h) => h.log?.[today]).length;
+  const pctToday = habits.length ? Math.round((doneToday / habits.length) * 100) : 0;
+  const letter = (d) => ["D", "S", "T", "Q", "Q", "S", "S"][new Date(`${d}T00:00:00`).getDay()];
+  const [confirmDel, setConfirmDel] = useState(null);
+
   return (
     <div>
       <div className="cr-row" style={{ justifyContent: "space-between" }}>
         <div>
           <h1 className="cr-h1 cr-serif">Hábitos</h1>
-          <p className="cr-sub">Consistência dos últimos 7 dias.</p>
+          <p className="cr-sub">Um toque por dia. A constância faz o resto.</p>
         </div>
         <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo hábito</button>
       </div>
 
-      <div className="cr-card" style={{ marginTop: 16 }}>
-        <div className="cr-row" dir="ltr" style={{ paddingLeft: 172, marginBottom: 8, flexDirection: "row" }}>
-          {days.map((d) => <span key={d} className="cr-sub" style={{ width: 30, textAlign: "center", margin: 0 }}>{d.slice(8, 10)}</span>)}
-        </div>
-        {habits.length === 0 && <p className="cr-empty">Nenhum hábito cadastrado ainda.</p>}
-        {habits.map((h) => (
-          <div className="cr-list-row" key={h.id} dir="ltr" style={{ flexDirection: "row" }}>
-            <div style={{ width: 150, flexShrink: 0 }}>
-              <div style={{ fontSize: 13.5 }}>{h.name}</div>
-              <div className="cr-row" style={{ gap: 4 }}><AreaBadge area={h.area} areas={areas} /></div>
-            </div>
-            <div className="cr-row" dir="ltr" style={{ gap: 0, flexDirection: "row" }}>
-              {days.map((d) => (
-                <div key={d} onClick={() => toggle(h, d)}
-                  className={`cr-checkbox ${h.log[d] ? "checked" : ""}`}
-                  style={{ width: 26, height: 26, margin: "0 2px" }}>
-                  {h.log[d] && <Check size={12} />}
-                </div>
-              ))}
-            </div>
-            <span className="cr-chip" style={{ marginLeft: 8 }}><Flame size={12} style={{ marginRight: 3 }} />{streakFor(h)}</span>
-            <button className="cr-btn ghost" onClick={() => setEditing(h)}><Pencil size={14} /></button>
-            <button className="cr-btn ghost danger" onClick={() => remove(h.id)}><Trash2 size={14} /></button>
+      {habits.length > 0 && (
+        <div className="cr-card cr-habit-today">
+          <div>
+            <p className="cr-label" style={{ margin: 0 }}>Hoje</p>
+            <p className="cr-serif cr-habit-today-count">{doneToday} <span>de {habits.length}</span></p>
           </div>
-        ))}
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <div className="cr-progress-track"><div className="cr-progress-fill" style={{ width: `${pctToday}%`, background: progressColor(pctToday) }} /></div>
+            <p className="cr-sub" style={{ margin: "6px 0 0", fontSize: 12.5 }}>
+              {doneToday === habits.length ? "Tudo feito hoje. Arrasou!" : doneToday === 0 ? "Comece pelo mais fácil." : `Faltam ${habits.length - doneToday}. Você consegue!`}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {habits.length === 0 && <div className="cr-card" style={{ marginTop: 16 }}><p className="cr-empty">Nenhum hábito cadastrado ainda.</p></div>}
+      <div className="cr-habit-grid">
+        {habits.map((h) => {
+          const week = days.filter((d) => h.log?.[d]).length;
+          const doneNow = !!h.log?.[today];
+          const area = areas.find((x) => x.id === h.area);
+          return (
+            <div className={`cr-card cr-habit-card ${doneNow ? "is-done" : ""}`} key={h.id}>
+              <div className="cr-habit-head">
+                <button type="button" className="cr-habit-name" onClick={() => setEditing(h)} title="Editar hábito">
+                  <strong>{h.name}</strong>
+                  <span className="cr-habit-meta">
+                    {area && <span className="cr-task-area"><i style={{ background: area.color || "#B0A594" }} />{area.name}</span>}
+                    <span>{week}/7 nesta semana</span>
+                  </span>
+                </button>
+                <span className="cr-habit-streak" title="Dias seguidos"><Flame size={13} /> {streakFor(h)}</span>
+                <button className="cr-btn ghost danger cr-habit-del" title="Excluir" aria-label="Excluir hábito" onClick={() => setConfirmDel(h)}><Trash2 size={13} /></button>
+              </div>
+              <div className="cr-habit-week" dir="ltr">
+                {days.map((d) => {
+                  const on = !!h.log?.[d];
+                  return (
+                    <button type="button" key={d} className={`cr-habit-day ${on ? "is-on" : ""} ${d === today ? "is-today" : ""}`}
+                      aria-pressed={on} aria-label={`${fmtDateShort(d)}: ${on ? "feito" : "não feito"}`} onClick={() => toggle(h, d)}>
+                      <span className="cr-habit-letter">{letter(d)}</span>
+                      <span className="cr-habit-dot">{on ? <Check size={13} /> : Number(d.slice(8, 10))}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" className={`cr-btn ${doneNow ? "" : "primary"} cr-habit-cta`} onClick={() => toggle(h, today)}>
+                <Check size={14} /> {doneNow ? "Feito hoje" : "Marcar hoje"}
+              </button>
+            </div>
+          );
+        })}
       </div>
       {editing && <HabitModal habit={editing === "new" ? null : editing} areas={areas} onSave={save} onClose={() => setEditing(null)} />}
+      {confirmDel && (
+        <ConfirmModal title="Excluir hábito" message={`Excluir o hábito "${confirmDel.name}" e todo o histórico dele?`}
+          onConfirm={() => { remove(confirmDel.id); setConfirmDel(null); }} onCancel={() => setConfirmDel(null)} />
+      )}
     </div>
   );
 }
