@@ -19,6 +19,8 @@ import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { EXTRA_ESSENTIALS, addShoppingList } from "./src/lib/wishlistImport.js";
 import { addFitnessGoals } from "./src/lib/fitnessGoals.js";
+import { organizeCourseThemes } from "./src/lib/studyThemes.js";
+import { diffDates, setTrainingDone, trainingDatesFromRoutines } from "./src/lib/trainingSync.js";
 import { formatMoneyText, parseMoneyText } from "./src/lib/money.js";
 import { confirmReceipt as confirmReceiptEntry, findReceiptIncome, pendingReceipts, receiptDateFor } from "./src/lib/receipts.js";
 import { GIFT_STATUSES, emptyGift, giftToItem, giftsByStatus, isGiftItem, itemToGift, moveGiftsToWishlist, normalizeGift } from "./src/lib/gifts.js";
@@ -55,7 +57,7 @@ import {
   Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter, FileSpreadsheet,
   MessageCircle, Megaphone, Globe, Users, Handshake, Newspaper, Building2, Monitor, Gift, MapPin, Route, Lightbulb,
   Video, Youtube, Facebook, AtSign, Ticket, MessagesSquare, UserPlus, Presentation, Podcast, Radio, Signpost, Store, QrCode,
-  AlertTriangle, CalendarClock
+  AlertTriangle, CalendarClock, Sofa
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -1444,6 +1446,7 @@ const SHOPPING_LIST_FLAG_KEY = "central:lista-compras-1226";
 const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-wishlist-v2";
 const FITNESS_GOALS_FLAG_KEY = "central:objetivos-treino-1226";
 const EXTRA_ESSENTIALS_FLAG_KEY = "central:essenciais-protetor-labial";
+const STUDY_THEMES_FLAG_KEY = "central:estudos-temas-organizados";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -1860,6 +1863,9 @@ const GlobalStyle = () => (
     .cr-task-area i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
     .cr-task-actions { display: flex; gap: 2px; flex-shrink: 0; }
     .cr-task-actions .cr-btn { padding: 4px 6px; }
+    .cr-cheer { text-align: center; padding: 4px 0 6px; }
+    .cr-cheer-icon { width: 56px; height: 56px; border-radius: 50%; display: inline-grid; place-items: center; background: #E6EFE3; color: #4E7A5A; margin-bottom: 10px; }
+    .cr-cheer-text { font-size: 20px; margin: 0 0 6px; color: #2F4A36; }
     .cr-notice { display: flex; gap: 12px; padding: 14px 16px; margin-bottom: 12px; border-radius: 16px; border: 1px solid var(--line); background: #FBF8F3; }
     .cr-notice.is-alert { background: #FCF3F0; border-color: #EDCFC6; }
     .cr-notice-icon { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #EFE6DA; color: #7A6A58; }
@@ -1877,6 +1883,11 @@ const GlobalStyle = () => (
     .cr-notice-row > span:first-child { display: flex; flex-direction: column; min-width: 0; }
     .cr-notice-row small { font-size: 12px; color: var(--ink-soft); }
     .cr-notice-value { white-space: nowrap; font-weight: 600; }
+    .cr-notice-title-link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+    .cr-notice-title-link:hover h3 { text-decoration: underline; }
+    button.cr-notice-row { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+    button.cr-notice-row:hover { background: #F4EDE3; }
+    .cr-notice-row > svg, .cr-notice-value > svg { color: var(--ink-soft); flex-shrink: 0; vertical-align: -2px; margin-left: 4px; }
     .cr-notice-alert { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; font-size: 14px; }
     .cr-notice-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: #C9A27A; transform: translateY(-1px); }
     .cr-notice-alert.is-high { color: #A1493C; }
@@ -2398,14 +2409,18 @@ function DonutChart({ data, size = 200, thickness = 32, format = (n) => Number(n
     const [x2, y2] = toXY(endAngle, radius);
     const [x3, y3] = toXY(endAngle, innerRadius);
     const [x4, y4] = toXY(startAngle, innerRadius);
-    const path = `M ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${x4} ${y4} Z`;
+    // fatia de 100%: o arco começa e termina no mesmo ponto e some; desenha o anel inteiro
+    const full = d.value >= total - 1e-9;
+    const path = full
+      ? `M ${radius} ${radius - radius} A ${radius} ${radius} 0 1 1 ${radius - 0.01} ${0} Z M ${radius} ${radius - innerRadius} A ${innerRadius} ${innerRadius} 0 1 0 ${radius - 0.01} ${radius - innerRadius} Z`
+      : `M ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${x4} ${y4} Z`;
     return { path, color: d.color, label: d.label, value: d.value, pct: Math.round((d.value / total) * 100) };
   });
   return (
     <div className="cr-row" style={{ alignItems: "center", gap: 24, flexWrap: "wrap" }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         {slices.map((s, i) => (
-          <path key={i} d={s.path} fill={s.color} stroke="#fff" strokeWidth={2}
+          <path key={i} d={s.path} fill={s.color} fillRule="evenodd" stroke="#fff" strokeWidth={2}
             opacity={hover === null || hover === i ? 1 : 0.35} style={{ cursor: "pointer", transition: "opacity 0.15s" }}
             onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === i ? null : i)} />
         ))}
@@ -4402,6 +4417,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
       default: return null;
     }
   };
+  const openProcedure = (id) => { if (onOrigin) onOrigin({ type: "beauty", sourceId: id }); else goTo("beauty"); };
   const showDetail = (key) => { const d = detailFor(key); if (d) setDetail(d); };
   const forecastHorizon = (months) => forecast.slice(0, months).reduce((sum, entry) => ({
     planned: sum.planned + entry.plannedBalance,
@@ -4574,17 +4590,17 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             const skipped = R.skipped || [];
             const empty = !groups.length && !skipped.length;
             return (
-              <FinanceNotice icon={<CalendarClock size={16} />} title="Previstos dos procedimentos"
+              <FinanceNotice onOpen={() => goTo("beauty")} icon={<CalendarClock size={16} />} title="Previstos dos procedimentos"
                 subtitle={empty ? "Nenhum procedimento com sessão futura encontrado." : "Sessões futuras dos procedimentos estéticos viraram gastos previstos."}
                 onClose={() => setSettings({ ...settings, plannedReportV9: { ...R, dismissed: true } })}>
                 {groups.map(([key, label]) => (
                   <div key={key} className="cr-notice-group">
                     <p className="cr-notice-label">{label}</p>
                     {R[key].map((item) => (
-                      <div key={item.id} className="cr-notice-row">
+                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}>
                         <span><strong>{item.name}</strong><small>{fmtDateBR(item.date)}{item.status ? ` · ${listName("financeStatus", item.status.split(", ")[0])}${item.status.includes(",") ? " e outros" : ""}` : ""}</small></span>
-                        <span className="cr-notice-value">{fmtBRL(item.amount)}</span>
-                      </div>
+                        <span className="cr-notice-value">{fmtBRL(item.amount)}<ChevronRight size={14} /></span>
+                      </button>
                     ))}
                   </div>
                 ))}
@@ -4592,7 +4608,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                   <div className="cr-notice-group">
                     <p className="cr-notice-label">Ficaram de fora</p>
                     {skipped.map((item) => (
-                      <div key={item.id} className="cr-notice-row"><span><strong>{item.name}</strong><small>{item.reason}</small></span></div>
+                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}><span><strong>{item.name}</strong><small>{item.reason}</small></span><ChevronRight size={14} /></button>
                     ))}
                   </div>
                 )}
@@ -4604,17 +4620,17 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             const groups = [["created", "Previsto criado"], ["converted", "Já existia e virou previsto"]].filter(([key]) => (R[key] || []).length);
             const skipped = R.skipped || [];
             return (
-              <FinanceNotice icon={<CalendarClock size={16} />} title="Procedimentos agendados"
+              <FinanceNotice onOpen={() => goTo("beauty")} icon={<CalendarClock size={16} />} title="Procedimentos agendados"
                 subtitle="Agora aparecem como gastos previstos do mês."
                 onClose={() => setSettings({ ...settings, plannedReportV8: { ...R, dismissed: true } })}>
                 {groups.map(([key, label]) => (
                   <div key={key} className="cr-notice-group">
                     <p className="cr-notice-label">{label}</p>
                     {R[key].map((item) => (
-                      <div key={item.id} className="cr-notice-row">
+                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}>
                         <span><strong>{item.name}</strong><small>{fmtDateBR(item.date)}</small></span>
-                        <span className="cr-notice-value">{fmtBRL(item.amount)}</span>
-                      </div>
+                        <span className="cr-notice-value">{fmtBRL(item.amount)}<ChevronRight size={14} /></span>
+                      </button>
                     ))}
                   </div>
                 ))}
@@ -4622,7 +4638,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                   <div className="cr-notice-group">
                     <p className="cr-notice-label">Ficaram de fora</p>
                     {skipped.map((item) => (
-                      <div key={item.id} className="cr-notice-row"><span><strong>{item.name}</strong><small>{item.reason} · informe o valor no procedimento para entrar</small></span></div>
+                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}><span><strong>{item.name}</strong><small>{item.reason} · informe o valor no procedimento para entrar</small></span><ChevronRight size={14} /></button>
                     ))}
                   </div>
                 )}
@@ -4660,14 +4676,12 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             </FinanceNotice>
           )}
           {/* Gráficos, números e listas: cada bloco recolhido */}
-          <VisaoFold id="graficos" title="Gráfico de entradas e saídas">
           {financeChartMonths(finance, cards).length > 0 && (
             <div className="cr-card" style={{ marginBottom: 16 }}>
               <FinanceChartContent finance={finance} cards={cards} chartMonth={chartMonth}
                 onChartMonthChange={(value) => setSettings({ ...settings, financeChartMonth: value })} />
             </div>
           )}
-          </VisaoFold>
           <VisaoFold id="numeros" title="Todos os números do mês" hint="fixos, variáveis, reservas, fatura, parcelas">
           <div className="cr-grid cr-grid-3" style={{ marginBottom: 4 }}>
             <SummaryBlock label="Renda efetivamente recebida" value={fmtBRL(income)} onClick={() => showDetail("income")} />
@@ -5588,13 +5602,15 @@ function FinanceTxByDay({ items, rowProps }) {
 
 // Bloco recolhível da Visão mensal (começa fechado; lembra se ficou aberto).
 // Aviso da visão mensal: ícone, título, frase curta e linhas organizadas (nome à esquerda, valor à direita)
-function FinanceNotice({ tone = "info", icon, title, subtitle, onClose, children }) {
+function FinanceNotice({ tone = "info", icon, title, subtitle, onClose, onOpen, children }) {
   return (
     <div className={`cr-notice is-${tone}`} role={tone === "alert" ? "status" : undefined}>
       <span className="cr-notice-icon">{icon}</span>
       <div className="cr-notice-body">
         <div className="cr-notice-head">
-          <h3 className="cr-serif">{title}</h3>
+          {onOpen
+            ? <button type="button" className="cr-notice-title-link" onClick={onOpen} title="Abrir"><h3 className="cr-serif">{title}</h3><ChevronRight size={15} /></button>
+            : <h3 className="cr-serif">{title}</h3>}
           {onClose && <button type="button" className="cr-notice-close" aria-label="Fechar aviso" title="Fechar" onClick={onClose}><X size={14} /></button>}
         </div>
         {subtitle && <p className="cr-notice-sub">{subtitle}</p>}
@@ -5716,6 +5732,8 @@ const INVESTMENT_CHEERS = [
   "Seu eu do futuro agradece",
   "Pouquinho a pouquinho, você chega lá",
   "Dinheiro guardado é tranquilidade",
+  "Você vai conseguir!",
+  "Um passo mais perto do seu objetivo",
 ];
 function investmentCheer(id) {
   const key = String(id || "");
@@ -5739,8 +5757,15 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
   const categories = settings.investmentCategories || DEFAULT_INVESTMENT_CATEGORIES;
   const setCategories = (list) => setSettings({ ...settings, investmentCategories: list });
   const [confirmDel, setConfirmDel] = useState(null);
+  const [cheer, setCheer] = useState(null);
+  const idsAtOpen = useRef(null); // ids que já existiam quando "Novo investimento" foi aberto
+  const newest = useRef(null);
+  const openNew = () => { idsAtOpen.current = new Set(investments.map((i) => i.id)); newest.current = null; setEditing("new"); };
 
-  const save = (data) => { setInvestments(upsertById(investments, data)); };
+  const save = (data) => {
+    if (idsAtOpen.current && !idsAtOpen.current.has(data.id) && Number(data.amount) > 0) newest.current = data;
+    setInvestments(upsertById(investments, data));
+  };
   const remove = (id) => setInvestments(investments.filter((x) => x.id !== id));
   const catName = (id) => (categories.find((c) => c.id === id) || {}).name || "Sem categoria";
 
@@ -5772,7 +5797,7 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
         </div>
         <div className="cr-row">
           <button className="cr-btn" onClick={() => setCatModal(true)}>Objetivos e categorias</button>
-          <button className="cr-btn primary" onClick={() => setEditing("new")}><Plus size={14} /> Novo investimento</button>
+          <button className="cr-btn primary" onClick={openNew}><Plus size={14} /> Novo investimento</button>
         </div>
       </div>
 
@@ -5781,7 +5806,7 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
       <div className="cr-grid cr-grid-2" style={{ marginBottom: 18 }}>
         <div className="cr-card">
           <h3 className="cr-serif" style={{ margin: "0 0 10px", fontSize: 15 }}>Para onde está indo o dinheiro</h3>
-          {donutData.length === 0 ? <p className="cr-empty">Nenhum investimento cadastrado ainda.</p> : <DonutChart data={donutData} size={190} format={(n) => formatMoneyText(Math.round(n * 100) / 100)} />}
+          {donutData.length === 0 ? <p className="cr-empty">Nenhum investimento cadastrado ainda.</p> : <DonutChart data={donutData} size={190} format={(n) => fmtBRL(Math.round(n * 100) / 100)} />}
         </div>
         <div className="cr-card">
           <h3 className="cr-serif" style={{ margin: "0 0 10px", fontSize: 15 }}>Por objetivo</h3>
@@ -5827,7 +5852,26 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
         );
       })}
 
-      {editing && <InvestmentModal item={editing === "new" ? null : editing} categories={categories} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <InvestmentModal item={editing === "new" ? null : editing} categories={categories} onSave={save}
+        onClose={() => {
+          setEditing(null);
+          // investimento novo salvo: comemora (espera o último salvamento automático, que acontece ao fechar)
+          setTimeout(() => {
+            const added = newest.current;
+            idsAtOpen.current = null; newest.current = null;
+            if (added) setCheer({ amount: Number(added.amount), text: INVESTMENT_CHEERS[Math.floor(Math.random() * INVESTMENT_CHEERS.length)] });
+          }, 60);
+        }} />}
+      {cheer && (
+        <Modal size="small" title="Mais um aporte!" onClose={() => setCheer(null)}>
+          <div className="cr-cheer">
+            <span className="cr-cheer-icon"><Sparkles size={26} /></span>
+            <p className="cr-serif cr-cheer-text">{cheer.text}</p>
+            <p className="cr-sub" style={{ margin: 0 }}>Você guardou {fmtBRL(cheer.amount)}.</p>
+            <button type="button" className="cr-btn primary" style={{ marginTop: 14 }} onClick={() => setCheer(null)}>Obrigada!</button>
+          </div>
+        </Modal>
+      )}
       {catModal && (
         <Modal size="small" title="Objetivos e categorias de investimento" onClose={() => setCatModal(false)}>
           <p className="cr-sub" style={{ marginTop: 0 }}>↑ ↓ mover · nome editável · lixeira excluir · salvo automaticamente.</p>
@@ -12389,6 +12433,20 @@ function GlobalSearchView({ query, setQuery, all, goTo }) {
 /* CASA                                                                    */
 /* ---------------------------------------------------------------------- */
 
+// My Home: página nova, ainda vazia (o conteúdo vem depois)
+function MyHomeView() {
+  return (
+    <div>
+      <h1 className="cr-h1 cr-serif">My Home</h1>
+      <p className="cr-sub">Seu cantinho da casa.</p>
+      <div className="cr-card" style={{ marginTop: 16, textAlign: "center", padding: "40px 20px" }}>
+        <Sofa size={34} style={{ color: "var(--ink-soft)" }} />
+        <p className="cr-empty" style={{ margin: "10px 0 0" }}>Em breve. Esta página ainda está vazia.</p>
+      </div>
+    </div>
+  );
+}
+
 function HouseView({ house, setHouse }) {
   const [editing, setEditing] = useState(null);
   const save = (data) => { setHouse(upsertById(house, data)); };
@@ -14198,7 +14256,7 @@ function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, on
   const [main, setMain] = useState(0);
   // Detalhe enxuto: só fotos, loja, link da loja e os botões.
   return (
-    <Modal title={piece.store || "Peça"} onClose={onClose}>
+    <Modal title={piece.brand || piece.store || "Peça"} onClose={onClose}>
       <div className="cr-ward-detail">
         <div>
           {srcs.length ? <img className="cr-ward-detail-photo" src={srcs[Math.min(main, srcs.length - 1)]} alt={pieceTitle(piece)} />
@@ -14213,8 +14271,11 @@ function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, on
           {piece.link && <button type="button" className="cr-btn cr-ward-shoplink" onClick={() => openExternalLink(siteUrl(piece.link))}><ExternalLink size={14} /> Ver a peça na loja</button>}
         </div>
         <div>
-          {piece.store && (
-            <dl className="cr-ward-facts"><div><dt>Loja</dt><dd>{piece.store}</dd></div></dl>
+          {(piece.brand || piece.store) && (
+            <dl className="cr-ward-facts">
+              {piece.brand && <div><dt>Marca</dt><dd>{piece.brand}</dd></div>}
+              {piece.store && piece.store !== piece.brand && <div><dt>Loja</dt><dd>{piece.store}</dd></div>}
+            </dl>
           )}
           <div className="cr-ward-actions">
             <button type="button" className="cr-btn" aria-pressed={piece.favorite} onClick={() => onFavorite(piece)}>
@@ -14719,6 +14780,7 @@ const NAV = [
   { id: "shopping", label: "Wishlist", icon: Wallet },
   { id: "hobbies", label: "Hobbies", icon: Sparkle },
   { id: "goals", label: "Metas", icon: Target },
+  { id: "myhome", label: "My Home", icon: Sofa },
   { id: "vision", label: "Vision Board", icon: ImageIcon },
   { id: "apps", label: "Meus Apps", icon: Link2 },
   { id: "notes", label: "Notas", icon: NotebookPen },
@@ -14732,7 +14794,7 @@ const TAB_ROUTES = {
   beauty: "procedimentos", selfcare: "bem-estar", hobbies: "hobbies",
   personaldev: "desenvolvimento-pessoal", shopping: "wishlist", notes: "notas",
   vision: "vision-board", apps: "apps", settings: "configuracoes",
-  routines: "rotinas", house: "casa", journal: "diario", wardrobe: "armario",
+  routines: "rotinas", house: "casa", journal: "diario", wardrobe: "armario", myhome: "my-home",
 };
 const ROUTE_TABS = Object.fromEntries(Object.entries(TAB_ROUTES).map(([tab, route]) => [route, tab]));
 
@@ -14812,6 +14874,7 @@ export default function App({ onSignOut }) {
   const [fitness, setFitnessState] = useState(() => normalizeFitness(null));
   const [fitnessMedia, setFitnessMediaState] = useState(() => normalizeFitnessMedia(null));
   const fitnessRef = useRef(fitness);
+  const routinesRef = useRef([]);
   const fitnessMediaRef = useRef(fitnessMedia);
   const [wardrobe, setWardrobeState] = useState(null);
   const [careerHub, setCareerHubState] = useState(null);
@@ -14837,7 +14900,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag, extraEssentialsFlag] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag, extraEssentialsFlag, studyThemesFlag] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -14881,6 +14944,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(GIFTS_SEED_FLAG_KEY, false), false),
         withTimeout(storageGet(FITNESS_GOALS_FLAG_KEY, false), false),
         withTimeout(storageGet(EXTRA_ESSENTIALS_FLAG_KEY, false), false),
+        withTimeout(storageGet(STUDY_THEMES_FLAG_KEY, false), false),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -15008,6 +15072,15 @@ export default function App({ onSignOut }) {
       let finalStudyAreas = sar || [];
       { const ms = migrateStudyToAreas(finalStudy, finalStudyAreas);
         if (ms.changed) { finalStudy = ms.study; finalStudyAreas = ms.areas; bg(storageSet(KEYS.study, finalStudy)); bg(storageSet(KEYS.studyareas, finalStudyAreas)); } }
+      // Temas dos cursos (dez/2026): organiza uma vez os cursos que ainda não têm tema
+      if (!studyThemesFlag) {
+        const ot = organizeCourseThemes(finalStudy, finalStudyAreas, finalSettings.courseThemes);
+        if (ot.changed) {
+          finalStudy = ot.study; bg(storageSet(KEYS.study, finalStudy));
+          finalSettings = { ...finalSettings, courseThemes: ot.themes }; bg(storageSet(KEYS.settings, finalSettings));
+        }
+        bg(storageSet(STUDY_THEMES_FLAG_KEY, true));
+      }
       { const ns = migrateSelfcareContent(normalizeSelfcareStatus(finalSelfcare));
         if (ns !== finalSelfcare) { finalSelfcare = ns; bg(storageSet(KEYS.selfcare, finalSelfcare)); } }
       // A página Notas foi excluída a pedido (os dados ficam guardados e podem voltar em Configurações)
@@ -15094,6 +15167,16 @@ export default function App({ onSignOut }) {
         if (fg.added) { finalFitness = { ...finalFitness, goals: fg.goals }; bg(storageSet(KEYS.fitness, finalFitness)); }
         bg(storageSet(FITNESS_GOALS_FLAG_KEY, true));
       }
+      // Treinos marcados antes da sincronização: junta o "Treinei hoje" e o "feito" das rotinas (só acrescenta)
+      { const isTr = (step) => stepCategoryId(step) === "treino";
+        const fromRoutines = trainingDatesFromRoutines(finalRoutines, isTr);
+        const done = { ...(finalFitness.done || {}) };
+        let addedDone = false;
+        fromRoutines.forEach((date) => { if (!done[date]) { done[date] = true; addedDone = true; } });
+        let rt = finalRoutines;
+        Object.keys(finalFitness.done || {}).forEach((date) => { if (finalFitness.done[date]) rt = setTrainingDone(rt, date, true, isTr, stepDays); });
+        if (addedDone) { finalFitness = { ...finalFitness, done }; bg(storageSet(KEYS.fitness, finalFitness)); }
+        if (rt !== finalRoutines) { finalRoutines = rt; bg(storageSet(KEYS.routines, finalRoutines)); } }
       setFitnessState(finalFitness); fitnessRef.current = finalFitness;
       setFitnessMediaState(normalizeFitnessMedia(fitnessMediaSaved)); fitnessMediaRef.current = normalizeFitnessMedia(fitnessMediaSaved);
       { let w = normalizeWardrobe(wardrobeSaved);
@@ -15126,7 +15209,7 @@ export default function App({ onSignOut }) {
       setPagesState(finalPages); setPlacesState(plc || []); setInvestmentsState(inv || []);
       setTasksState(finalTasks); setGoalsState(finalGoals); setHabitsState(finalHabits); setFinanceState(finalFinance);
       setNotesState(finalNotes); setAreasState(ar); setAppsState(finalApps); setSettingsState(finalSettings);
-      setStudyState(finalStudy); setCareerState(finalCareer); setCareerHubState(careerHubSaved); setRoutinesState(finalRoutines); setBeautyState(finalBeauty);
+      setStudyState(finalStudy); setCareerState(finalCareer); setCareerHubState(careerHubSaved); setRoutinesState(finalRoutines); routinesRef.current = finalRoutines; setBeautyState(finalBeauty);
       setVisionState(finalVision); setJournalState(finalJournal); setShoppingState(finalShopping); setHouseState(finalHouse);
       setHobbiesState(finalHobbies); setSelfcareState(finalSelfcare);
       setAccountsState(acc); setCardsState(crd);
@@ -15200,10 +15283,34 @@ export default function App({ onSignOut }) {
     const ids = (settings.deletedPages || []).includes("career") ? [] : ["career"];
     setSettings({ ...settings, pageOrder: placeAfter(order, "study", ids), careerNavPlaced: true });
   }, [loaded, settings, setSettings]);
+  // Uma vez (dez/2026): My Home logo abaixo de Metas (e acima do Vision Board)
+  useEffect(() => {
+    if (!loaded || settings.navigationOrderVersion !== NAV_ORDER_VERSION || !settings.careerNavPlaced || settings.myHomeNavPlaced) return;
+    setSettings({ ...settings, pageOrder: placeAfter(settings.pageOrder || [], "goals", ["myhome"]), myHomeNavPlaced: true });
+  }, [loaded, settings, setSettings]);
   const setStudy = useCallback((v) => { setStudyState(v); return storageSet(KEYS.study, v); }, []);
   const setCareerHub = useCallback((v) => { setCareerHubState(v); return v === null ? storageDelete(KEYS.careerHub) : storageSet(KEYS.careerHub, v); }, []);
   const setCareer = useCallback((v) => { setCareerState(v); return storageSet(KEYS.career, v); }, []);
-  const setRoutines = useCallback((v) => { setRoutinesState(v); return storageSet(KEYS.routines, v); }, []);
+  // Treino: as rotinas e o "Treinei hoje" do Treino semanal ficam sempre iguais
+  const isTrainingStep = useCallback((step) => stepCategoryId(step) === "treino", []);
+  const saveRoutinesRaw = useCallback((next) => { routinesRef.current = next; setRoutinesState(next); return storageSet(KEYS.routines, next); }, []);
+  const saveFitnessRaw = useCallback((next) => { fitnessRef.current = next; setFitnessState(next); return storageSet(KEYS.fitness, next); }, []);
+  const setRoutines = useCallback((v) => {
+    const prev = routinesRef.current;
+    const next = typeof v === "function" ? v(prev) : v;
+    // treino marcado ou desmarcado numa rotina também vale para o "Treinei hoje" do Treino semanal
+    const { added, removed: gone } = diffDates(trainingDatesFromRoutines(prev, isTrainingStep), trainingDatesFromRoutines(next, isTrainingStep));
+    // só desmarca o dia quando a etapa continua existindo (apagar uma rotina não apaga seu histórico de treinos)
+    const nextStepIds = new Set((next || []).flatMap((r) => (r.steps || []).map((st) => st.id)));
+    const removed = gone.filter((date) => (prev || []).some((r) => (r.steps || []).some((st) => st.log?.[date] && isTrainingStep(st) && nextStepIds.has(st.id))));
+    if ((added.length || removed.length) && fitnessRef.current) {
+      const done = { ...(fitnessRef.current.done || {}) };
+      added.forEach((date) => { done[date] = true; });
+      removed.forEach((date) => { delete done[date]; });
+      saveFitnessRaw({ ...fitnessRef.current, done });
+    }
+    return saveRoutinesRaw(next);
+  }, [isTrainingStep, saveRoutinesRaw, saveFitnessRaw]);
   const setBeauty = useCallback((v) => { setBeautyState(v); return storageSet(KEYS.beauty, v); }, []);
   const setVision = useCallback((v) => { setVisionState(v); return storageSet(KEYS.vision, v); }, []);
   const setJournal = useCallback((v) => { setJournalState(v); return storageSet(KEYS.journal, v); }, []);
@@ -15216,10 +15323,19 @@ export default function App({ onSignOut }) {
   const setCards = useCallback((v) => { setCardsState(v); return storageSet(KEYS.cards, v); }, []);
   const setGcal = useCallback((v) => { setGcalState(v); return storageSet(KEYS.gcal, v); }, []);
   // Treino semanal: aceita valor ou função (várias mudanças seguidas não se perdem)
+  // e fica igual ao "feito" das etapas de treino das rotinas (Planejamento, calendário, acompanhamento)
   const setFitness = useCallback((v) => {
-    const next = typeof v === "function" ? v(fitnessRef.current) : v;
-    fitnessRef.current = next; setFitnessState(next); return storageSet(KEYS.fitness, next);
-  }, []);
+    const prev = fitnessRef.current;
+    const next = typeof v === "function" ? v(prev) : v;
+    const { added, removed } = diffDates(prev?.done, next?.done);
+    if (added.length || removed.length) {
+      let rt = routinesRef.current;
+      added.forEach((date) => { rt = setTrainingDone(rt, date, true, isTrainingStep, stepDays); });
+      removed.forEach((date) => { rt = setTrainingDone(rt, date, false, isTrainingStep, stepDays); });
+      if (rt !== routinesRef.current) saveRoutinesRaw(rt);
+    }
+    return saveFitnessRaw(next);
+  }, [isTrainingStep, saveRoutinesRaw, saveFitnessRaw]);
   const setWardrobe = useCallback((v) => {
     const next = typeof v === "function" ? v(wardrobeRef.current) : v;
     wardrobeRef.current = next; setWardrobeState(next); return storageSet(KEYS.wardrobe, next);
@@ -15599,6 +15715,7 @@ export default function App({ onSignOut }) {
         {tab === "notes" && <NotesView notes={notes} setNotes={setNotes} areas={areas} />}
         {tab === "journal" && <JournalView journal={journal} setJournal={setJournal} />}
         {tab === "vision" && <VisionView vision={vision} setVision={setVision} />}
+        {tab === "myhome" && <MyHomeView />}
         {tab === "apps" && <AppsView apps={apps} setApps={setApps} />}
         {tab === "settings" && <SettingsView areas={areas} setAreas={setAreas} settings={settings} setSettings={setSettings} allData={allData} restoreBackup={restoreBackup} deletedPages={deletedPages} pageOf={pageOf} onRestorePage={restorePage} onRefresh={handleRefresh} refreshing={refreshing} />}
       </div>
