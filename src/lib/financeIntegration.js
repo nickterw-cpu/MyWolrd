@@ -536,7 +536,7 @@ export function buildFinanceAlerts(transactions, plan, month, today) {
   soon.forEach((transaction) => alerts.push({
     id: `due:${transaction.id}`,
     level: "aviso",
-    message: `${transaction.sourceLabel || transaction.desc || transaction.category || "Despesa"}: compra ou despesa prevista para ${transaction.date}.`,
+    message: `${transaction.sourceLabel || transaction.desc || transaction.category || "Despesa"}: compra ou despesa prevista para ${String(transaction.date).split("-").reverse().join("/")}.`,
   }));
   if (expectedMonthlyIncome > 0) {
     soon.filter((transaction) => positiveAmount(transaction.amount) >= expectedMonthlyIncome * 0.25)

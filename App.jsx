@@ -18,6 +18,7 @@ import {
 import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { addShoppingList } from "./src/lib/wishlistImport.js";
+import { addFitnessGoals } from "./src/lib/fitnessGoals.js";
 import { formatMoneyText, parseMoneyText } from "./src/lib/money.js";
 import { confirmReceipt as confirmReceiptEntry, findReceiptIncome, pendingReceipts, receiptDateFor } from "./src/lib/receipts.js";
 import { GIFT_STATUSES, emptyGift, giftToItem, giftsByStatus, isGiftItem, itemToGift, moveGiftsToWishlist, normalizeGift } from "./src/lib/gifts.js";
@@ -53,7 +54,8 @@ import {
   Music2, Play, Pause, SkipBack, SkipForward, Star, Instagram, Info, Merge, ChevronUp, ChevronDown, Camera, Ruler, Trophy, Dumbbell, ExternalLink, Bell,
   Shirt, LayoutGrid, Images, Layers, RotateCcw, RotateCw, ImagePlus, Filter, FileSpreadsheet,
   MessageCircle, Megaphone, Globe, Users, Handshake, Newspaper, Building2, Monitor, Gift, MapPin, Route, Lightbulb,
-  Video, Youtube, Facebook, AtSign, Ticket, MessagesSquare, UserPlus, Presentation, Podcast, Radio, Signpost, Store, QrCode
+  Video, Youtube, Facebook, AtSign, Ticket, MessagesSquare, UserPlus, Presentation, Podcast, Radio, Signpost, Store, QrCode,
+  AlertTriangle, CalendarClock
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -375,6 +377,10 @@ const LIST_REGISTRY = {
     defaults: [{ id: "pago", name: "Pago" }, { id: "pendente", name: "Pendente" }, { id: "agendado", name: "Agendado" }, { id: "previsto", name: "Previsto" }, { id: "cancelado", name: "Cancelado" }] },
   wishStatus: { label: "Status dos desejos da Wishlist", closedFlag: true, flagLabel: "já comprado ou cancelado", usedBy: [["shopping", "status", (it) => inferShoppingKind(it) === "desejo"]],
     defaults: [{ id: "desejado", name: "Desejado" }, { id: "comprado", name: "Comprado", closed: true }, { id: "ganhei", name: "Ganhei", closed: true }, { id: "recomprar", name: "Recomprar" }] },
+  courseTheme: {
+    label: "Temas dos cursos", kind: "strings", settingsKey: "courseThemes", usedBy: [["study", "theme"]],
+    defaults: ["Marketing", "Jornalismo", "Design", "Comunicação", "Dados", "Tecnologia"].map((name) => ({ id: name, name })),
+  },
   coursePriority: {
     label: "Prioridades dos cursos", kind: "strings", settingsKey: "coursePriorities", usedBy: [["study", "priority"]],
     defaults: ["Importante fazer", "Quero muito fazer", "Pode esperar"].map((name) => ({ id: name, name })),
@@ -1436,6 +1442,7 @@ const PERSONALDEV_MIGRATION_FLAG_KEY = "central:personaldev-migration-v1";
 const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v3";
 const SHOPPING_LIST_FLAG_KEY = "central:lista-compras-1226";
 const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-wishlist-v2";
+const FITNESS_GOALS_FLAG_KEY = "central:objetivos-treino-1226";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -1828,6 +1835,53 @@ const GlobalStyle = () => (
     .cr-tx-amount { font-weight: 700; font-size: 14px; white-space: nowrap; }
     .cr-tx-actions { display: flex; align-items: center; gap: 0; flex-shrink: 0; }
     .cr-tx-actions .cr-btn { min-height: 32px; padding: 4px 6px; }
+    .cr-money { position: relative; display: block; min-width: 0; }
+    .cr-money > input { width: 100%; padding-left: 38px !important; box-sizing: border-box; }
+    .cr-money-prefix { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; color: var(--ink-soft); pointer-events: none; }
+    .cr-invest-cheer { font-size: 14.5px; color: #4E7A5A; }
+    .cr-invest-bank { font-size: 11px; background: #F2EBE1; color: var(--ink-soft); white-space: nowrap; }
+    .cr-task-search { position: relative; flex: 1; max-width: 420px; }
+    .cr-task-search > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-soft); pointer-events: none; }
+    .cr-task-search > input { padding-left: 36px !important; width: 100%; box-sizing: border-box; }
+    .cr-task-group { margin-bottom: 14px; }
+    .cr-task-group-title { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }
+    .cr-task-group-title span { font-weight: 500; background: #EFE8DE; border-radius: 999px; padding: 1px 8px; font-size: 11px; }
+    .cr-task-group-title.is-late { color: #A1493C; }
+    .cr-task-group-title.is-late span { background: #F6DEDA; }
+    .cr-task-card { padding: 4px 14px; }
+    .cr-task-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .cr-task-item:last-child { border-bottom: 0; }
+    .cr-task-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+    .cr-task-title { font-size: 14.5px; line-height: 1.3; }
+    .cr-task-item.is-done .cr-task-title { text-decoration: line-through; color: var(--ink-soft); }
+    .cr-task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--ink-soft); }
+    .cr-task-area { display: inline-flex; align-items: center; gap: 5px; }
+    .cr-task-area i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .cr-task-actions { display: flex; gap: 2px; flex-shrink: 0; }
+    .cr-task-actions .cr-btn { padding: 4px 6px; }
+    .cr-notice { display: flex; gap: 12px; padding: 14px 16px; margin-bottom: 12px; border-radius: 16px; border: 1px solid var(--line); background: #FBF8F3; }
+    .cr-notice.is-alert { background: #FCF3F0; border-color: #EDCFC6; }
+    .cr-notice-icon { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #EFE6DA; color: #7A6A58; }
+    .cr-notice.is-alert .cr-notice-icon { background: #F5DCD4; color: #A1493C; }
+    .cr-notice-body { flex: 1; min-width: 0; }
+    .cr-notice-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+    .cr-notice-head h3 { margin: 0; font-size: 15px; }
+    .cr-notice.is-alert .cr-notice-head h3 { color: #A1493C; }
+    .cr-notice-close { border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; }
+    .cr-notice-close:hover { background: #EFE6DA; }
+    .cr-notice-sub { margin: 0 0 4px; font-size: 12.5px; color: var(--ink-soft); }
+    .cr-notice-group { margin-top: 8px; }
+    .cr-notice-label { margin: 0 0 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }
+    .cr-notice-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+    .cr-notice-row > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+    .cr-notice-row small { font-size: 12px; color: var(--ink-soft); }
+    .cr-notice-value { white-space: nowrap; font-weight: 600; }
+    .cr-notice-alert { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; font-size: 14px; }
+    .cr-notice-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: #C9A27A; transform: translateY(-1px); }
+    .cr-notice-alert.is-high { color: #A1493C; }
+    .cr-notice-alert.is-high .cr-notice-dot { background: #A1493C; }
+    .cr-panda-info { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; display: grid; place-items: center; }
+    .cr-panda-info:hover { background: #F2EBE1; color: var(--ink); }
     .cr-month-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
     .cr-month-top .cr-summary-value { font-size: 24px; }
     @media (max-width: 640px) { .cr-month-top { grid-template-columns: 1fr; } .cr-tx-line { flex-wrap: wrap; } .cr-tx-actions { margin-left: auto; } }
@@ -2218,14 +2272,17 @@ function Modal({ title, onClose, children, size }) {
 }
 
 // Campo de valor em reais: mostra 1.345,50 (com pontuação) e entrega "1345.5" no onChange (event.target.value).
-function MoneyInput({ value, onChange, onFocus, onBlur, ...rest }) {
+function MoneyInput({ value, onChange, onFocus, onBlur, style, ...rest }) {
   const [text, setText] = useState(null); // enquanto digita
   const shown = text !== null ? text : formatMoneyText(value);
   return (
-    <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={shown}
-      onFocus={(e) => { setText(formatMoneyText(value)); onFocus?.(e); }}
-      onChange={(e) => { setText(e.target.value); onChange?.({ target: { value: parseMoneyText(e.target.value) } }); }}
-      onBlur={(e) => { setText(null); onBlur?.(e); }} />
+    <span className="cr-money" style={style}>
+      <span className="cr-money-prefix" aria-hidden="true">R$</span>
+      <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={shown}
+        onFocus={(e) => { setText(formatMoneyText(value)); onFocus?.(e); }}
+        onChange={(e) => { setText(e.target.value); onChange?.({ target: { value: parseMoneyText(e.target.value) } }); }}
+        onBlur={(e) => { setText(null); onBlur?.(e); }} />
+    </span>
   );
 }
 
@@ -2905,6 +2962,7 @@ function TasksView({ tasks, setTasks, areas, embedded }) {
   const [viewMode, setViewMode] = useState("lista");
   const [anchorDate, setAnchorDate] = useState(todayStr());
   const [showDone, setShowDone] = useState(false);
+  const [tasksFiltersOpen, setTasksFiltersOpen] = useState(false);
   const doneCount = tasks.filter((t) => t.done).length;
   const selectedStatus = getList("taskStatus").find((status) => status.id === filterStatus);
   const showDoneNow = showDone || !!selectedStatus?.closed;
@@ -2947,46 +3005,89 @@ function TasksView({ tasks, setTasks, areas, embedded }) {
         )}
       </div>
 
-      {viewMode === "lista" && (
+      {viewMode === "lista" && (() => {
+        const today = todayStr();
+        const weekEnd = addDays(today, 7);
+        const groups = [
+          ["atrasadas", "Atrasadas", (tk) => !tk.done && tk.dueDate && tk.dueDate < today],
+          ["hoje", "Hoje", (tk) => tk.dueDate === today],
+          ["semana", "Próximos 7 dias", (tk) => tk.dueDate > today && tk.dueDate <= weekEnd],
+          ["depois", "Mais para frente", (tk) => tk.dueDate > weekEnd],
+          ["passadas", "Concluídas de dias anteriores", (tk) => tk.done && tk.dueDate && tk.dueDate < today],
+          ["semdata", "Sem data", (tk) => !tk.dueDate],
+        ];
+        const filterCount = (filterArea !== "todas" ? 1 : 0) + (filterStatus !== "todas" ? 1 : 0);
+        return (
         <div>
-          <div className="cr-row" style={{ margin: "14px 0", flexWrap: "wrap" }}>
-            <input className="cr-input" style={{ maxWidth: 220 }} placeholder="Buscar tarefa…" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <select className="cr-select" style={{ maxWidth: 180 }} value={filterArea} onChange={(e) => setFilterArea(e.target.value)}>
-              <option value="todas">Todas as áreas</option>
-              {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-            <button className="cr-btn" title="Gerenciar áreas" onClick={() => ctx.openAreas()}><SettingsIcon size={13} /> Gerenciar áreas</button>
-            <select className="cr-select" style={{ maxWidth: 160 }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-              <option value="todas">Todos os status</option>
-              {getList("taskStatus").map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
-              <option value="atrasadas">Atrasadas</option>
-            </select>
-            <button className="cr-btn" title="Gerenciar status" onClick={() => ctx.openManager("taskStatus")}><SettingsIcon size={13} /> Gerenciar status</button>
+          <div className="cr-row" style={{ margin: "14px 0 10px", flexWrap: "nowrap", gap: 8 }}>
+            <div className="cr-task-search">
+              <Search size={15} />
+              <input className="cr-input" placeholder="Buscar tarefa…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <button type="button" className={`cr-btn ${tasksFiltersOpen || filterCount ? "primary" : ""}`} onClick={() => setTasksFiltersOpen(!tasksFiltersOpen)}>
+              <Filter size={14} /> Filtros{filterCount ? ` (${filterCount})` : ""}
+            </button>
           </div>
-          <div className="cr-card">
-            {filtered.length === 0 && <p className="cr-empty">Nenhuma tarefa encontrada.</p>}
-            {filtered.map((tk) => {
-              const isOverdue = !tk.done && tk.dueDate && tk.dueDate < todayStr();
-              return (
-              <div className="cr-list-row cr-task-row" key={tk.id}>
-                <div className={`cr-checkbox ${tk.done ? "checked" : ""}`} onClick={() => toggleDone(tk)}>
-                  {tk.done && <Check size={13} />}
+          {tasksFiltersOpen && (
+            <div className="cr-card cr-row" style={{ marginBottom: 12, flexWrap: "wrap", gap: 8, padding: 12 }}>
+              <select className="cr-select" style={{ maxWidth: 200 }} value={filterArea} onChange={(e) => setFilterArea(e.target.value)}>
+                <option value="todas">Todas as áreas</option>
+                {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+              <select className="cr-select" style={{ maxWidth: 180 }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+                <option value="todas">Todos os status</option>
+                {getList("taskStatus").map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
+                <option value="atrasadas">Atrasadas</option>
+              </select>
+              <button className="cr-btn ghost" onClick={() => ctx.openAreas()}><SettingsIcon size={13} /> Áreas</button>
+              <button className="cr-btn ghost" onClick={() => ctx.openManager("taskStatus")}><SettingsIcon size={13} /> Status</button>
+              {filterCount > 0 && <button className="cr-btn ghost" onClick={() => { setFilterArea("todas"); setFilterStatus("todas"); }}>Limpar</button>}
+            </div>
+          )}
+          {filtered.length === 0 && <div className="cr-card"><p className="cr-empty">Nenhuma tarefa encontrada.</p></div>}
+          {groups.map(([id, label, test]) => {
+            const items = filtered.filter((tk) => test(tk));
+            if (!items.length) return null;
+            return (
+              <div key={id} className="cr-task-group">
+                <p className={`cr-task-group-title ${id === "atrasadas" ? "is-late" : ""}`}>{label}<span>{items.length}</span></p>
+                <div className="cr-card cr-task-card">
+                  {items.map((tk) => {
+                    const isOverdue = !tk.done && tk.dueDate && tk.dueDate < today;
+                    const area = areas.find((x) => x.id === tk.area);
+                    const meta = [
+                      tk.dueDate && id !== "hoje" ? `${fmtWeekday(tk.dueDate)}, ${fmtDateShort(tk.dueDate)}` : "",
+                      tk.time || "",
+                      tk.repeat && tk.repeat !== "nenhuma" ? `↻ ${tk.repeat}` : "",
+                      listName("taskStatus", taskStatusId(tk)),
+                    ].filter(Boolean);
+                    return (
+                      <div className={`cr-task-item ${tk.done ? "is-done" : ""}`} key={tk.id}>
+                        <div className={`cr-checkbox ${tk.done ? "checked" : ""}`} onClick={() => toggleDone(tk)} role="checkbox" aria-checked={!!tk.done} aria-label="Concluir tarefa">
+                          {tk.done && <Check size={13} />}
+                        </div>
+                        <button type="button" className="cr-task-main" onClick={() => setEditing(tk)}>
+                          <span className="cr-task-title">{tk.title}</span>
+                          <span className="cr-task-meta">
+                            {area && <span className="cr-task-area"><i style={{ background: area.color || "#B0A594" }} />{area.name}</span>}
+                            <span style={isOverdue ? { color: "#A1493C" } : undefined}>{meta.join(" · ")}</span>
+                          </span>
+                        </button>
+                        <PriorityChip id={tk.priority} />
+                        <span className="cr-task-actions">
+                          {tk.link && <button className="cr-btn ghost" title="Abrir link" onClick={() => openExternalLink(tk.link)}><Link2 size={13} /></button>}
+                          <button className="cr-btn ghost danger" title="Excluir" onClick={() => remove(tk.id)}><Trash2 size={14} /></button>
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
-                <span className="cr-list-title" style={{ flex: 1, textDecoration: tk.done ? "line-through" : "none", color: tk.done ? "var(--ink-soft)" : "var(--ink)" }}>{tk.title}</span>
-                {tk.repeat && tk.repeat !== "nenhuma" && <span className="cr-chip">↻ {tk.repeat}</span>}
-                {tk.dueDate && <span className="cr-chip" style={isOverdue ? { background: "#F6DEDA", color: "#A1493C" } : undefined}>{isOverdue ? "atrasada · " : ""}{fmtDateShort(tk.dueDate)}{tk.time ? ` ${tk.time}` : ""}</span>}
-                <span className="cr-chip">{listName("taskStatus", taskStatusId(tk))}</span>
-                <PriorityChip id={tk.priority} />
-                <AreaBadge area={tk.area} areas={areas} />
-                {tk.link && <button className="cr-btn ghost" style={{ padding: "4px 8px" }} onClick={() => openExternalLink(tk.link)}><Link2 size={12} /></button>}
-                <button className="cr-btn ghost" onClick={() => setEditing(tk)}><Pencil size={14} /></button>
-                <button className="cr-btn ghost danger" onClick={() => remove(tk.id)}><Trash2 size={14} /></button>
               </div>
-              );
-            })}
-          </div>
+            );
+          })}
         </div>
-      )}
+        );
+      })()}
 
       {viewMode === "dia" && (() => {
         const dayTasks = tasksFor(anchorDate);
@@ -4351,14 +4452,13 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             const usedPct = st.pct === null ? 0 : Math.min(100, Math.round(st.pct * 100));
             return (
               <>
-                <div className="cr-card" style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+                <div className="cr-card" style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", position: "relative" }}>
+                  <button type="button" className="cr-panda-info" aria-label="Como é calculado" title="Como é calculado"
+                    onClick={() => setDetail(spendingRuleDetail(st, selectedMonth))}><Info size={15} /></button>
                   <PandaMood mood={st.mood} />
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                     <p className="cr-label" style={{ marginBottom: 4 }}>Como está seu mês</p>
-                    <p className="cr-serif" style={{ fontSize: 15, margin: 0 }}>{st.message}</p>
-                    <button type="button" className="cr-btn ghost cr-howto" onClick={() => setDetail(spendingRuleDetail(st, selectedMonth))}>
-                      <Info size={13} /> como é calculado
-                    </button>
+                    <p className="cr-serif" style={{ fontSize: 15, margin: 0, paddingRight: 28 }}>{st.message}</p>
                   </div>
                 </div>
                 {/* Resumo rápido: a primeira coisa do mês (4 grupos separados + total comprometido) */}
@@ -4467,73 +4567,67 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
               </>
             );
           })()}
-          {settings.listUnifyReport && !settings.listUnifyReport.dismissed && (settings.listUnifyReport.items || []).length > 0 && (
-            <div className="cr-card cr-planned-report" style={{ marginBottom: 16 }}>
-              <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
-                <h3 className="cr-serif" style={{ margin: 0, fontSize: 15 }}>Opções repetidas unificadas</h3>
-                <button type="button" className="cr-btn ghost" aria-label="Fechar aviso" title="Fechar"
-                  onClick={() => setSettings({ ...settings, listUnifyReport: { ...settings.listUnifyReport, dismissed: true } })}><X size={15} /></button>
-              </div>
-              {settings.listUnifyReport.items.map((item, index) => (
-                <p key={index} className="cr-sub" style={{ margin: "4px 0 0" }}>
-                  {item.list} · <strong>{item.name}</strong>: {item.removed === 1 ? "1 repetido removido" : `${item.removed} repetidos removidos`}, {item.moved === 1 ? "1 item movido" : `${item.moved} itens movidos`} para o principal.
-                </p>
-              ))}
-            </div>
-          )}
-          {settings.plannedReportV9 && !settings.plannedReportV9.dismissed && (
-            <div className="cr-card cr-planned-report" style={{ marginBottom: 16 }}>
-              <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
-                <h3 className="cr-serif" style={{ margin: 0, fontSize: 15 }}>Previstos dos procedimentos reprocessados</h3>
-                <button type="button" className="cr-btn ghost" aria-label="Fechar aviso" title="Fechar"
-                  onClick={() => setSettings({ ...settings, plannedReportV9: { ...settings.plannedReportV9, dismissed: true } })}><X size={15} /></button>
-              </div>
-              {[["created", "Lançamento previsto criado agora"], ["linked", "Já estavam em Finanças"]].map(([key, label]) => (settings.plannedReportV9[key] || []).length > 0 && (
-                <div key={key} style={{ marginTop: 8 }}>
-                  <p className="cr-label" style={{ margin: "0 0 2px" }}>{label}</p>
-                  {settings.plannedReportV9[key].map((item) => (
-                    <p key={item.id} className="cr-sub" style={{ margin: 0 }}>{item.name} · {fmtDateBR(item.date)} · {fmtBRL(item.amount)}{item.status ? ` · ${listName("financeStatus", item.status.split(", ")[0])}${item.status.includes(",") ? " e outros" : ""}` : ""}</p>
-                  ))}
-                </div>
-              ))}
-              {(settings.plannedReportV9.skipped || []).length > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  <p className="cr-label" style={{ margin: "0 0 2px" }}>Ficaram de fora</p>
-                  {settings.plannedReportV9.skipped.map((item) => (
-                    <p key={item.id} className="cr-sub" style={{ margin: 0 }}>{item.name}: {item.reason}</p>
-                  ))}
-                </div>
-              )}
-              {!(settings.plannedReportV9.created || []).length && !(settings.plannedReportV9.linked || []).length && !(settings.plannedReportV9.skipped || []).length && (
-                <p className="cr-sub" style={{ margin: "6px 0 0" }}>Nenhum procedimento com sessão futura encontrado.</p>
-              )}
-            </div>
-          )}
-          {settings.plannedReportV8 && !settings.plannedReportV8.dismissed && (
-            <div className="cr-card cr-planned-report" style={{ marginBottom: 16 }}>
-              <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
-                <h3 className="cr-serif" style={{ margin: 0, fontSize: 15 }}>Procedimentos agendados agora aparecem como gastos previstos</h3>
-                <button type="button" className="cr-btn ghost" aria-label="Fechar aviso" title="Fechar"
-                  onClick={() => setSettings({ ...settings, plannedReportV8: { ...settings.plannedReportV8, dismissed: true } })}><X size={15} /></button>
-              </div>
-              {[["created", "Lançamento previsto criado"], ["converted", "Lançamento que já existia passou a previsto"]].map(([key, label]) => (settings.plannedReportV8[key] || []).length > 0 && (
-                <div key={key} style={{ marginTop: 8 }}>
-                  <p className="cr-label" style={{ margin: "0 0 2px" }}>{label}</p>
-                  {settings.plannedReportV8[key].map((item) => (
-                    <p key={item.id} className="cr-sub" style={{ margin: 0 }}>{item.name} · {fmtDateBR(item.date)} · {fmtBRL(item.amount)}</p>
-                  ))}
-                </div>
-              ))}
-              {(settings.plannedReportV8.skipped || []).length > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  <p className="cr-label" style={{ margin: "0 0 2px" }}>Ficaram de fora</p>
-                  {settings.plannedReportV8.skipped.map((item) => (
-                    <p key={item.id} className="cr-sub" style={{ margin: 0 }}>{item.name}: {item.reason} (informe o valor no procedimento para entrar)</p>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {settings.plannedReportV9 && !settings.plannedReportV9.dismissed && (() => {
+            const R = settings.plannedReportV9;
+            const groups = [["created", "Criados agora"], ["linked", "Já estavam em Finanças"]].filter(([key]) => (R[key] || []).length);
+            const skipped = R.skipped || [];
+            const empty = !groups.length && !skipped.length;
+            return (
+              <FinanceNotice icon={<CalendarClock size={16} />} title="Previstos dos procedimentos"
+                subtitle={empty ? "Nenhum procedimento com sessão futura encontrado." : "Sessões futuras dos procedimentos estéticos viraram gastos previstos."}
+                onClose={() => setSettings({ ...settings, plannedReportV9: { ...R, dismissed: true } })}>
+                {groups.map(([key, label]) => (
+                  <div key={key} className="cr-notice-group">
+                    <p className="cr-notice-label">{label}</p>
+                    {R[key].map((item) => (
+                      <div key={item.id} className="cr-notice-row">
+                        <span><strong>{item.name}</strong><small>{fmtDateBR(item.date)}{item.status ? ` · ${listName("financeStatus", item.status.split(", ")[0])}${item.status.includes(",") ? " e outros" : ""}` : ""}</small></span>
+                        <span className="cr-notice-value">{fmtBRL(item.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                {skipped.length > 0 && (
+                  <div className="cr-notice-group">
+                    <p className="cr-notice-label">Ficaram de fora</p>
+                    {skipped.map((item) => (
+                      <div key={item.id} className="cr-notice-row"><span><strong>{item.name}</strong><small>{item.reason}</small></span></div>
+                    ))}
+                  </div>
+                )}
+              </FinanceNotice>
+            );
+          })()}
+          {settings.plannedReportV8 && !settings.plannedReportV8.dismissed && (() => {
+            const R = settings.plannedReportV8;
+            const groups = [["created", "Previsto criado"], ["converted", "Já existia e virou previsto"]].filter(([key]) => (R[key] || []).length);
+            const skipped = R.skipped || [];
+            return (
+              <FinanceNotice icon={<CalendarClock size={16} />} title="Procedimentos agendados"
+                subtitle="Agora aparecem como gastos previstos do mês."
+                onClose={() => setSettings({ ...settings, plannedReportV8: { ...R, dismissed: true } })}>
+                {groups.map(([key, label]) => (
+                  <div key={key} className="cr-notice-group">
+                    <p className="cr-notice-label">{label}</p>
+                    {R[key].map((item) => (
+                      <div key={item.id} className="cr-notice-row">
+                        <span><strong>{item.name}</strong><small>{fmtDateBR(item.date)}</small></span>
+                        <span className="cr-notice-value">{fmtBRL(item.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                {skipped.length > 0 && (
+                  <div className="cr-notice-group">
+                    <p className="cr-notice-label">Ficaram de fora</p>
+                    {skipped.map((item) => (
+                      <div key={item.id} className="cr-notice-row"><span><strong>{item.name}</strong><small>{item.reason} · informe o valor no procedimento para entrar</small></span></div>
+                    ))}
+                  </div>
+                )}
+              </FinanceNotice>
+            );
+          })()}
           {/* Previstos com data passada: lembrete discreto para efetivar, ajustar a data ou cancelar */}
           {overduePlanned.length > 0 && (
             <div className="cr-missing-finance" style={{ margin: "0 0 16px" }}>
@@ -4554,28 +4648,18 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
             </div>
           )}
           {alerts.length > 0 && (
-            <div className="cr-card" role="status" style={{ marginBottom: 16, borderColor: "#E3B5AB" }}>
-              <h2 className="cr-serif" style={{ margin: "0 0 8px", fontSize: 17, color: "#A1493C" }}>Alertas financeiros</h2>
-              {alerts.map((alert) => <p key={alert.id} style={{ margin: "6px 0", color: alert.level === "alto" ? "#A1493C" : "var(--ink)" }}>{alert.message}</p>)}
-              {planSummary.available < 0 && <p style={{ margin: "8px 0 0", color: "#A1493C" }}>Considere adiar compras opcionais até que o saldo volte a ser positivo. Despesas reais continuam liberadas para registro.</p>}
-            </div>
+            <FinanceNotice tone="alert" icon={<AlertTriangle size={16} />} title="Alertas financeiros">
+              {alerts.map((alert) => (
+                <div key={alert.id} className={`cr-notice-alert ${alert.level === "alto" ? "is-high" : ""}`}>
+                  <span className="cr-notice-dot" aria-hidden="true" />
+                  <span>{alert.message}</span>
+                </div>
+              ))}
+              {planSummary.available < 0 && <p className="cr-notice-sub" style={{ margin: "6px 0 0" }}>Considere adiar compras opcionais até o saldo voltar a ficar positivo. Despesas reais continuam liberadas para registro.</p>}
+            </FinanceNotice>
           )}
           {/* Gráficos, números e listas: cada bloco recolhido */}
-          <VisaoFold id="graficos" title="Gastos por categoria">
-          {(() => {
-            const chartGroup = categoryChartGroupOf(settings);
-            const catData = expenseCategoryData(finance, selectedMonth, { group: chartGroup, cards });
-            return (
-              <div className="cr-card" style={{ marginBottom: 16 }}>
-                <p className="cr-label" style={{ marginBottom: 8 }}>Gastos por categoria — {monthLabel(selectedMonth)} · {CATEGORY_GROUP_OPTIONS.find((o) => o.id === chartGroup).label}</p>
-                <CategoryGroupSelector value={chartGroup} onChange={(value) => setSettings({ ...settings, categoryChartGroup: value })} />
-                {catData.length === 0
-                  ? <p className="cr-empty">Nada neste grupo neste mês.</p>
-                  : <CategoryExpenseChart data={catData} settings={settings} setSettings={setSettings}
-                    onCategoryClick={(label) => setDetail(categoryDetail(finance, selectedMonth, label, { group: chartGroup, cards }))} />}
-              </div>
-            );
-          })()}
+          <VisaoFold id="graficos" title="Gráfico de entradas e saídas">
           {financeChartMonths(finance, cards).length > 0 && (
             <div className="cr-card" style={{ marginBottom: 16 }}>
               <FinanceChartContent finance={finance} cards={cards} chartMonth={chartMonth}
@@ -4844,7 +4928,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                       <div style={{ marginTop: 10 }}>
                         <div className="cr-progress-track" role="progressbar" aria-label="Uso do limite do cartão"
                           aria-valuemin={0} aria-valuemax={100} aria-valuenow={limitProgress}>
-                          <div className="cr-progress-fill" style={{ width: `${limitProgress}%`, background: limitSummary.overLimit ? "#A1493C" : "#5C7A56" }} />
+                          <div className="cr-progress-fill" style={{ width: `${limitProgress}%`, background: limitUseColor(limitSummary) }} />
                         </div>
                         <p className="cr-sub" style={{ margin: "4px 0 0" }}>{limitSummary.usedPercent.toFixed(0)}% do limite em uso</p>
                       </div>
@@ -5502,6 +5586,23 @@ function FinanceTxByDay({ items, rowProps }) {
 }
 
 // Bloco recolhível da Visão mensal (começa fechado; lembra se ficou aberto).
+// Aviso da visão mensal: ícone, título, frase curta e linhas organizadas (nome à esquerda, valor à direita)
+function FinanceNotice({ tone = "info", icon, title, subtitle, onClose, children }) {
+  return (
+    <div className={`cr-notice is-${tone}`} role={tone === "alert" ? "status" : undefined}>
+      <span className="cr-notice-icon">{icon}</span>
+      <div className="cr-notice-body">
+        <div className="cr-notice-head">
+          <h3 className="cr-serif">{title}</h3>
+          {onClose && <button type="button" className="cr-notice-close" aria-label="Fechar aviso" title="Fechar" onClick={onClose}><X size={14} /></button>}
+        </div>
+        {subtitle && <p className="cr-notice-sub">{subtitle}</p>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function VisaoFold({ id, title, hint, children }) {
   const [open, toggle] = useSavedOpen(`finance-visao-${id}`);
   return (
@@ -5588,10 +5689,13 @@ function InvestmentGoalCard({ investments, finance, settings, setSettings, month
         <div style={{ marginTop: 8 }}>
           {m.items.map((item) => (
             <div key={item.id} className="cr-list-row" style={{ padding: "4px 0" }}>
-              <div style={{ flex: 1 }}>
-                <div>{item.desc || "Aporte"}</div>
-                <div className="cr-sub" style={{ margin: 0 }}>{[item.investmentId ? item.category : "Lançamento em Finanças", fmtDateShort(item.date)].filter(Boolean).join(" · ")}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {item.investmentId && (!item.desc || item.desc === "Aporte")
+                  ? <div className="cr-serif cr-invest-cheer">{investmentCheer(item.investmentId)}</div>
+                  : <div>{item.desc || "Aporte"}</div>}
+                <div className="cr-sub" style={{ margin: 0 }}>{[item.investmentId ? "" : "Lançamento em Finanças", fmtDateShort(item.date)].filter(Boolean).join(" · ")}</div>
               </div>
+              {item.investmentId && item.category && item.category !== "Investimento" && <span className="cr-chip cr-invest-bank">{item.category}</span>}
               <strong>{fmtBRL(Number(item.amount) || 0)}</strong>
             </div>
           ))}
@@ -5599,6 +5703,33 @@ function InvestmentGoalCard({ investments, finance, settings, setSettings, month
       )}
     </div>
   );
+}
+
+// Mensagens de incentivo para aportes sem nome (sempre a mesma para o mesmo aporte)
+const INVESTMENT_CHEERS = [
+  "Muito bem, você conseguiu guardar dinheiro!",
+  "Arrasou! Mais um passo rumo ao seu sonho",
+  "Você está na meta, continue assim",
+  "Falta pouco para alcançar seu sonho",
+  "Que orgulho: mais um aporte feito",
+  "Seu eu do futuro agradece",
+  "Pouquinho a pouquinho, você chega lá",
+  "Dinheiro guardado é tranquilidade",
+];
+function investmentCheer(id) {
+  const key = String(id || "");
+  let h = 0;
+  for (let k = 0; k < key.length; k++) h = (h * 31 + key.charCodeAt(k)) >>> 0;
+  return INVESTMENT_CHEERS[h % INVESTMENT_CHEERS.length];
+}
+
+// Cor da barra do limite do cartão: verde até metade, amarelo, laranja e vermelho quando está estourando
+function limitUseColor(summary) {
+  const used = Number(summary?.usedPercent) || 0;
+  if (summary?.overLimit || used >= 90) return "#A1493C";
+  if (used >= 75) return "#D07A35";
+  if (used >= 50) return "#D9A93A";
+  return "#5C7A56";
 }
 
 function InvestmentsPanel({ investments, setInvestments, settings, setSettings, finance = [], month, setMonth }) {
@@ -5677,11 +5808,14 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
             <div className="cr-card">
             {items.map((i) => (
               <div className="cr-list-row" key={i.id}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ textDecoration: i.status === "resgatado" ? "line-through" : "none" }}>{i.name || i.institution || "Aporte"}</div>
-                  <div className="cr-sub" style={{ margin: 0 }}>{[i.institution, i.date ? fmtDateShort(i.date) : "", i.notes].filter(Boolean).join(" · ")}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {String(i.name || "").trim()
+                    ? <div style={{ textDecoration: i.status === "resgatado" ? "line-through" : "none" }}>{i.name}</div>
+                    : <div className="cr-serif cr-invest-cheer">{i.status === "resgatado" ? "Resgatado: usou quando precisou, é pra isso que serve" : investmentCheer(i.id)}</div>}
+                  <div className="cr-sub" style={{ margin: 0 }}>{[i.date ? fmtDateShort(i.date) : "", i.notes].filter(Boolean).join(" · ")}</div>
                 </div>
                 {i.status === "resgatado" && <span className="cr-chip">resgatado</span>}
+                {i.institution && <span className="cr-chip cr-invest-bank">{i.institution}</span>}
                 <strong>{fmtBRL(i.amount)}</strong>
                 <button className="cr-btn ghost" onClick={() => setEditing(i)}><Pencil size={14} /></button>
                 <button className="cr-btn ghost danger" onClick={() => remove(i.id)}><Trash2 size={14} /></button>
@@ -6198,7 +6332,7 @@ function AccountsCardsPanel({ accounts, setAccounts, cards, setCards, settings, 
                     aria-label={`Uso do limite de ${c.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={limitProgress}>
                     <div className="cr-progress-fill" style={{
                       width: `${limitProgress}%`,
-                      background: limitSummary.overLimit ? "#A1493C" : "#5C7A56",
+                      background: limitUseColor(limitSummary),
                     }} />
                   </div>
                 )}
@@ -6748,6 +6882,7 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
   const [confirmArea, setConfirmArea] = useState(null);
   const [fStatus, setFStatus] = useState("todos");
   const [fPriority, setFPriority] = useState("todos");
+  const [fTheme, setFTheme] = useState("todos");
   const [sortCourses, setSortCourses] = useState("priority");
   const [query, setQuery] = useState("");
   const [openAreas, setOpenAreas] = useState({});
@@ -6762,6 +6897,7 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
   const counts = (id) => study.filter((c) => courseStatusId(c) === id).length;
   const matches = (c) => (fStatus === "todos" || courseStatusId(c) === fStatus)
     && (fPriority === "todos" || c.priority === fPriority)
+    && (fTheme === "todos" || c.theme === fTheme)
     && (!query || (c.title + " " + (c.description || "")).toLowerCase().includes(query.toLowerCase()));
   const totalCourses = study.length;
 
@@ -6801,6 +6937,10 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
           key: "priority", label: "Prioridade", value: fPriority, onChange: setFPriority, onManage: () => ctx.openManager("coursePriority"),
           options: priorityList.map((p) => ({ value: p.id, label: p.name, count: study.filter((c) => c.priority === p.id).length })),
         },
+        {
+          key: "theme", label: "Tema", value: fTheme, onChange: setFTheme, onManage: () => ctx.openManager("courseTheme"),
+          options: getList("courseTheme").map((t) => ({ value: t.id, label: t.name, count: study.filter((c) => c.theme === t.id).length })),
+        },
       ]} />
 
       {studyAreas.length === 0 && <p className="cr-empty">Nenhuma área ainda. Clique em "Nova área" para criar a primeira (ex: CRM, Marketing, Dados).</p>}
@@ -6819,7 +6959,7 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
           const bIndex = priorityList.findIndex((priority) => priority.id === b.priority);
           return (aIndex < 0 ? priorityList.length : aIndex) - (bIndex < 0 ? priorityList.length : bIndex);
         });
-        const hasFilter = fStatus !== "todos" || fPriority !== "todos" || query;
+        const hasFilter = fStatus !== "todos" || fPriority !== "todos" || fTheme !== "todos" || query;
         if (hasFilter && shown.length === 0) return null;
         const avg = all.length ? Math.round(all.reduce((s, c) => s + (courseStatusId(c) === "concluido" ? 100 : Number(c.progress) || 0), 0) / all.length) : 0;
         const isOpen = openAreas[area.id] !== undefined ? openAreas[area.id] : all.length > 0;
@@ -6860,6 +7000,7 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
                           <div className="cr-row" style={{ gap: 8 }}>
                             <strong style={{ fontSize: 15 }}>{c.title}</strong>
                             <span className="cr-chip">{listName("courseStatus", st)}</span>
+                            {c.theme && <span className="cr-chip" style={{ background: "#EDE3F1", color: "#5E4A6E" }}>{listName("courseTheme", c.theme)}</span>}
                             {c.priority && <span className="cr-chip">{listName("coursePriority", c.priority)}</span>}
                             {c.paymentMode && <span className="cr-chip">{c.paymentMode === "pago" ? fmtBRL(c.price) : "Gratuito"}</span>}
                             {c.deadline && <span className="cr-chip">até {fmtDateShort(c.deadline)}</span>}
@@ -6969,6 +7110,12 @@ function CourseModal({ item, areaId, areas, onSave, onClose }) {
           <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Valor (R$) · obrigatório</label>
             <MoneyInput required aria-required="true" className="cr-input" value={form.price || ""} onChange={(e) => setForm({ ...form, price: e.target.value })} /></div>
         )}
+      </div>
+      <div className="cr-field"><label className="cr-label">Tema</label>
+        <div className="cr-row">
+          <ManagedSelect listKey="courseTheme" value={form.theme || ""} emptyLabel="Selecione um tema" onChange={(value) => setForm({ ...form, theme: value })} />
+          <button type="button" className="cr-btn" onClick={() => ctx.openManager("courseTheme")}><Plus size={13} /> Adicionar outro</button>
+        </div>
       </div>
       <div className="cr-field"><label className="cr-label">Prioridade</label>
         <div className="cr-row">
@@ -9093,6 +9240,97 @@ function ReceiptAlert({ settings, finance, setFinance, onOpenPlanning }) {
   );
 }
 
+// Pop-up "Você treinou hoje?": aparece depois do horário do treino do dia, enquanto ele não foi marcado.
+function TrainingAlert({ routines, setRoutines, onOpenTraining, blocked }) {
+  const today = todayStr();
+  const key = `central:treino-alert:${today}`;
+  const [snooze, setSnooze] = useState(() => { try { return localStorage.getItem(key) || ""; } catch { return ""; } });
+  const [, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
+  if (blocked || snooze === "hoje") return null;
+  if (snooze && Date.now() < Number(snooze)) return null;
+  const dayIdx = (new Date(`${today}T00:00:00`).getDay() + 6) % 7;
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const pending = [];
+  (routines || []).forEach((r) => (r.steps || []).forEach((step) => {
+    if (stepCategoryId(step) !== "treino" || !stepDays(step).includes(dayIdx) || step.log?.[today]) return;
+    const { start, end } = stepStartEnd(step);
+    const due = end || start;
+    if (due && toMin(due) > nowMin) return;
+    pending.push({ routine: r, step });
+  }));
+  if (!pending.length) return null;
+  const save = (value) => { try { localStorage.setItem(key, value); } catch { /* só nesta visita */ } setSnooze(value); };
+  const markDone = () => {
+    const ids = new Set(pending.map((p) => p.step.id));
+    setRoutines(routines.map((r) => pending.some((p) => p.routine.id === r.id)
+      ? { ...r, steps: r.steps.map((st) => ids.has(st.id) ? { ...st, log: { ...(st.log || {}), [today]: true } } : st) }
+      : r));
+    notify("Treino de hoje marcado como feito. Arrasou!");
+  };
+  return (
+    <Modal size="small" title="Você treinou hoje?" onClose={() => save(String(Date.now() + 2 * 3600 * 1000))}>
+      <p className="cr-sub" style={{ marginTop: -4 }}>Para não esquecer de registrar:</p>
+      {pending.map(({ step }) => (
+        <div key={step.id} className="cr-list-row" style={{ alignItems: "center" }}>
+          <Dumbbell size={16} />
+          <div style={{ flex: 1 }}>
+            <strong>{stepLabel(step)}</strong>
+            {stepRangeLabel(step) && <div className="cr-sub" style={{ margin: 0 }}>{stepRangeLabel(step)}</div>}
+          </div>
+        </div>
+      ))}
+      <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+        <button type="button" className="cr-btn primary" style={{ justifyContent: "center" }} onClick={() => { markDone(); save("hoje"); }}>
+          <Check size={14} /> Sim, treinei
+        </button>
+        <button type="button" className="cr-btn" style={{ justifyContent: "center" }} onClick={() => { markDone(); save("hoje"); onOpenTraining(); }}>
+          Sim, e quero registrar o treino
+        </button>
+        <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+          <button type="button" className="cr-btn ghost" onClick={() => save("hoje")}>Não treinei hoje</button>
+          <button type="button" className="cr-btn ghost" onClick={() => save(String(Date.now() + 2 * 3600 * 1000))}>Lembrar mais tarde</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Pop-up "Hora de marcar": procedimentos sem sessão agendada que já estão no prazo de marcar.
+function ProcedureBookingAlert({ beauty, settings, onOpenProcedures }) {
+  const today = todayStr();
+  const key = `central:proc-booking-alert:${today}`;
+  const [later, setLater] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  if (later) return null;
+  const warnDays = Number.isFinite(Number(settings?.procBookingWarnDays)) && settings?.procBookingWarnDays !== ""
+    ? Number(settings.procBookingWarnDays) : DEFAULT_BOOKING_WARN_DAYS;
+  const { toBook } = buildProcedureAlerts((beauty || []).filter((b) => !b.archived), today, warnDays);
+  if (!toBook.length) return null;
+  const close = () => { try { localStorage.setItem(key, "1"); } catch { /* só nesta visita */ } setLater(true); };
+  return (
+    <Modal size="small" title="Hora de marcar" onClose={close}>
+      <p className="cr-sub" style={{ marginTop: -4 }}>{toBook.length === 1 ? "Este procedimento está" : "Estes procedimentos estão"} perto da data e ainda sem sessão marcada:</p>
+      {toBook.map(({ b, missing, date, days }) => (
+        <div key={b.id} className="cr-list-row" style={{ alignItems: "center" }}>
+          <Sparkles size={16} />
+          <div style={{ flex: 1 }}>
+            <strong>{b.name || "Procedimento"}</strong>
+            <div className="cr-sub" style={{ margin: 0 }}>
+              {date ? (days < 0 ? `passou da data (${fmtDateShort(date)})` : days === 0 ? "a data é hoje" : `próxima em ${fmtDateShort(date)} · faltam ${days} ${days === 1 ? "dia" : "dias"}`)
+                : `${missing} ${missing === 1 ? "sessão" : "sessões"} para marcar`}
+            </div>
+          </div>
+        </div>
+      ))}
+      <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+        <button type="button" className="cr-btn" onClick={close}>Lembrar amanhã</button>
+        <button type="button" className="cr-btn primary" onClick={() => { close(); onOpenProcedures(); }}>Ver procedimentos</button>
+      </div>
+    </Modal>
+  );
+}
+
 function PageDeleteModal({ name, builtin, onConfirm, onCancel }) {
   const [wipe, setWipe] = useState(false);
   return (
@@ -10223,14 +10461,6 @@ function procedureHadImproperAlert(b, today = todayStr()) {
   return !now || now.level === "agendado" || now.level === "em dia";
 }
 
-function statusEmoji(level) {
-  if (level === "agendado") return "🟢";
-  if (level === "atrasado") return "🔴";
-  if (level === "hoje" || level === "proxima") return "🟡";
-  if (level === "em dia") return "🟢";
-  return "";
-}
-
 function statusMessage(m, name) {
   if (!m) return "";
   if (m.level === "atrasado") return `⚠️ Manutenção atrasada: seu(a) ${name} está atrasado(a) desde ${fmtDateShort(m.date)}.`;
@@ -11154,7 +11384,7 @@ function BeautyCard({ b, on, onEdit, onRemove, onCustomize, onRegister, onRate }
       {/* Sem imagem o card começa direto no título: nada de bloco vazio nem sobreposição */}
       {on("image") && b.image && <CardImage item={b} src={b.image} style={{ borderRadius: 10, marginBottom: 8 }} />}
       <div className="cr-row cr-card-heading">
-        <h3 className="cr-serif" style={{ margin: 0, fontSize: 15 }}>{m && on("maintenance") ? `${statusEmoji(m.level)} ` : ""}{b.name}
+        <h3 className="cr-serif" style={{ margin: 0, fontSize: 15 }}>{b.name}
           {b.financeLink && <span className="cr-finance-link-badge" title="Criado a partir de um lançamento em Finanças" aria-label="Vinculado a um lançamento em Finanças"><Link2 size={12} /></span>}
         </h3>
       </div>
@@ -14623,7 +14853,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -14665,6 +14895,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(AGENDA_IMPORT_FLAG_KEY, false), false),
         withTimeout(storageGet(SHOPPING_LIST_FLAG_KEY, false), false),
         withTimeout(storageGet(GIFTS_SEED_FLAG_KEY, false), false),
+        withTimeout(storageGet(FITNESS_GOALS_FLAG_KEY, false), false),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -14865,7 +15096,14 @@ export default function App({ onSignOut }) {
         if (changed) bg(storageSet(KEYS.tasks, finalTasks)); }
       // Google Agenda: converte o formato antigo (uma agenda) para a lista de agendas
       setGcalState(normalizeGcal(gcalSaved));
-      setFitnessState(normalizeFitness(fitnessSaved)); fitnessRef.current = normalizeFitness(fitnessSaved);
+      // Objetivos do Treino semanal (dez/2026): entram uma vez, sem repetir os que já existem
+      let finalFitness = normalizeFitness(fitnessSaved);
+      if (!fitnessGoalsFlag) {
+        const fg = addFitnessGoals(finalFitness.goals);
+        if (fg.added) { finalFitness = { ...finalFitness, goals: fg.goals }; bg(storageSet(KEYS.fitness, finalFitness)); }
+        bg(storageSet(FITNESS_GOALS_FLAG_KEY, true));
+      }
+      setFitnessState(finalFitness); fitnessRef.current = finalFitness;
       setFitnessMediaState(normalizeFitnessMedia(fitnessMediaSaved)); fitnessMediaRef.current = normalizeFitnessMedia(fitnessMediaSaved);
       { let w = normalizeWardrobe(wardrobeSaved);
         let wardrobeValue = wardrobeSaved;
@@ -15371,6 +15609,9 @@ export default function App({ onSignOut }) {
       {renderManager()}
       {loaded && <ReceiptAlert settings={settings} finance={finance} setFinance={setFinance}
         onOpenPlanning={(id) => navigateToOrigin({ type: "receiptSchedule", sourceId: id })} />}
+      {loaded && <ProcedureBookingAlert beauty={beauty} settings={settings} onOpenProcedures={() => setTab("beauty")} />}
+      {loaded && <TrainingAlert routines={routines} setRoutines={setRoutines} onOpenTraining={openTraining}
+        blocked={pendingReceipts(settings?.financePlan, finance, todayStr()).length > 0 && (() => { try { return localStorage.getItem(`central:receipt-alert-later:${todayStr()}`) !== "1"; } catch { return false; } })()} />}
     </div>
     </ListsContext.Provider>
   );
