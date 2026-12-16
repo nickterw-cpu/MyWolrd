@@ -46,10 +46,15 @@ export const SHOPPING_LIST_ITEMS = [
 const key = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // Acrescenta no topo os itens que ainda não existem (mesmo id ou mesmo nome); nada é apagado nem alterado.
-export function addShoppingList(shopping) {
+export function addShoppingList(shopping, items = SHOPPING_LIST_ITEMS) {
   const list = Array.isArray(shopping) ? shopping : [];
   const ids = new Set(list.map((s) => s && s.id));
   const names = new Set(list.map((s) => key(s && s.name)));
-  const missing = SHOPPING_LIST_ITEMS.filter((it) => !ids.has(it.id) && !names.has(key(it.name)));
+  const missing = items.filter((it) => !ids.has(it.id) && !names.has(key(it.name)));
   return { shopping: missing.length ? [...missing.map((it) => ({ ...it })), ...list] : list, added: missing.length };
 }
+
+// Pedido avulso (dez/2026): só este item entra, sem trazer de volta itens da lista que já foram apagados.
+export const EXTRA_ESSENTIALS = [
+  w("protetor-labial", "Protetor solar labial", "Skincare", "essenciais", "Corpo e pele"),
+];

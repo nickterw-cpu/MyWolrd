@@ -17,7 +17,7 @@ import {
 } from "./src/lib/careerHub.js";
 import { careerDeepLink } from "./src/lib/deepLink.js";
 import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
-import { addShoppingList } from "./src/lib/wishlistImport.js";
+import { EXTRA_ESSENTIALS, addShoppingList } from "./src/lib/wishlistImport.js";
 import { addFitnessGoals } from "./src/lib/fitnessGoals.js";
 import { formatMoneyText, parseMoneyText } from "./src/lib/money.js";
 import { confirmReceipt as confirmReceiptEntry, findReceiptIncome, pendingReceipts, receiptDateFor } from "./src/lib/receipts.js";
@@ -1443,6 +1443,7 @@ const AGENDA_IMPORT_FLAG_KEY = "central:agenda-completa-v3";
 const SHOPPING_LIST_FLAG_KEY = "central:lista-compras-1226";
 const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-wishlist-v2";
 const FITNESS_GOALS_FLAG_KEY = "central:objetivos-treino-1226";
+const EXTRA_ESSENTIALS_FLAG_KEY = "central:essenciais-protetor-labial";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -14027,20 +14028,6 @@ function PieceCard({ piece, photos, onOpen, onFavorite, onEdit, onDelete, select
           <Heart size={16} fill={piece.favorite ? "currentColor" : "none"} />
         </button>
       )}
-      {!selectable && (onEdit || onDelete || piece.store || piece.link) && (
-        <div className="cr-ward-card-foot">
-          <div className="cr-ward-card-info">
-            {piece.store && <span className="cr-ward-card-store">{piece.store}</span>}
-            {piece.link && <button type="button" className="cr-ward-card-link" onClick={() => openExternalLink(siteUrl(piece.link))}><ExternalLink size={12} /> Ver na loja</button>}
-          </div>
-          {(onEdit || onDelete) && (
-            <div className="cr-ward-card-actions">
-              {onEdit && <button type="button" className="cr-btn ghost" aria-label="Editar peça" title="Editar" onClick={onEdit}><Pencil size={14} /></button>}
-              {onDelete && <button type="button" className="cr-btn ghost danger" aria-label="Excluir peça" title="Excluir" onClick={onDelete}><Trash2 size={14} /></button>}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -14228,9 +14215,6 @@ function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, on
         <div>
           {piece.store && (
             <dl className="cr-ward-facts"><div><dt>Loja</dt><dd>{piece.store}</dd></div></dl>
-          )}
-          {piece.notes?.trim() && (
-            <dl className="cr-ward-facts"><div><dt>Anotações</dt><dd style={{ whiteSpace: "pre-wrap" }}>{piece.notes.trim()}</dd></div></dl>
           )}
           <div className="cr-ward-actions">
             <button type="button" className="cr-btn" aria-pressed={piece.favorite} onClick={() => onFavorite(piece)}>
@@ -14728,13 +14712,13 @@ const NAV = [
   { id: "finance", label: "Finanças", icon: Wallet },
   { id: "personaldev", label: "Desenvolvimento Pessoal", icon: Compass },
   { id: "study", label: "Estudos", icon: GraduationCap },
+  { id: "career", label: "Carreira", icon: Briefcase },
   { id: "beauty", label: "Procedimentos Estéticos", icon: Sparkles },
   { id: "selfcare", label: "Self-Care & Bem-estar", icon: Flame },
   { id: "wardrobe", label: "Armário digital", icon: Shirt },
   { id: "shopping", label: "Wishlist", icon: Wallet },
   { id: "hobbies", label: "Hobbies", icon: Sparkle },
   { id: "goals", label: "Metas", icon: Target },
-  { id: "career", label: "Carreira", icon: Briefcase },
   { id: "vision", label: "Vision Board", icon: ImageIcon },
   { id: "apps", label: "Meus Apps", icon: Link2 },
   { id: "notes", label: "Notas", icon: NotebookPen },
@@ -14853,7 +14837,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag, extraEssentialsFlag] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -14896,6 +14880,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(SHOPPING_LIST_FLAG_KEY, false), false),
         withTimeout(storageGet(GIFTS_SEED_FLAG_KEY, false), false),
         withTimeout(storageGet(FITNESS_GOALS_FLAG_KEY, false), false),
+        withTimeout(storageGet(EXTRA_ESSENTIALS_FLAG_KEY, false), false),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -15008,6 +14993,12 @@ export default function App({ onSignOut }) {
         bg(storageSet(AGENDA_IMPORT_FLAG_KEY, true));
       }
       // Lista de compras (dez/2026): entra uma vez na Wishlist, sem repetir nomes que já existem
+      // Protetor solar labial (pedido avulso de dez/2026) nos Meus essenciais
+      if (!extraEssentialsFlag) {
+        const ex = addShoppingList(finalShopping, EXTRA_ESSENTIALS);
+        if (ex.added) { finalShopping = ex.shopping; bg(storageSet(KEYS.shopping, finalShopping)); }
+        bg(storageSet(EXTRA_ESSENTIALS_FLAG_KEY, true));
+      }
       if (!shoppingListFlag) {
         const sl = addShoppingList(finalShopping);
         if (sl.added) { finalShopping = sl.shopping; bg(storageSet(KEYS.shopping, finalShopping)); }
@@ -15201,6 +15192,13 @@ export default function App({ onSignOut }) {
     const deleted = settings.deletedPages || [];
     const ids = ["wardrobe", "shopping"].filter((id) => !deleted.includes(id));
     setSettings({ ...settings, pageOrder: placeAfter(order, "selfcare", ids), wardrobeNavPlaced: true });
+  }, [loaded, settings, setSettings]);
+  // Uma vez (dez/2026): Carreira logo abaixo de Estudos (o resto da sua ordem fica igual).
+  useEffect(() => {
+    if (!loaded || settings.navigationOrderVersion !== NAV_ORDER_VERSION || !settings.wardrobeNavPlaced || settings.careerNavPlaced) return;
+    const order = settings.pageOrder || [];
+    const ids = (settings.deletedPages || []).includes("career") ? [] : ["career"];
+    setSettings({ ...settings, pageOrder: placeAfter(order, "study", ids), careerNavPlaced: true });
   }, [loaded, settings, setSettings]);
   const setStudy = useCallback((v) => { setStudyState(v); return storageSet(KEYS.study, v); }, []);
   const setCareerHub = useCallback((v) => { setCareerHubState(v); return v === null ? storageDelete(KEYS.careerHub) : storageSet(KEYS.careerHub, v); }, []);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SHOPPING_LIST_ITEMS, addShoppingList } from "./wishlistImport.js";
+import { EXTRA_ESSENTIALS, SHOPPING_LIST_ITEMS, addShoppingList } from "./wishlistImport.js";
 
 describe("lista de compras na Wishlist", () => {
   it("tem os 33 itens: 13 na Minha Wishlist e 20 nos Meus essenciais", () => {
@@ -18,5 +18,11 @@ describe("lista de compras na Wishlist", () => {
     expect(out.shopping.slice(-2)).toEqual(mine);
     expect(out.shopping.filter((i) => /protetor/i.test(i.name))).toHaveLength(1);
     expect(addShoppingList(out.shopping).added).toBe(0);
+  });
+  it("acrescenta só o protetor solar labial nos essenciais", () => {
+    const { shopping, added } = addShoppingList([{ id: "z", name: "Outra coisa" }], EXTRA_ESSENTIALS);
+    expect(added).toBe(1);
+    expect(shopping[0]).toMatchObject({ name: "Protetor solar labial", section: "essenciais", category: "Skincare" });
+    expect(addShoppingList(shopping, EXTRA_ESSENTIALS).added).toBe(0);
   });
 });
