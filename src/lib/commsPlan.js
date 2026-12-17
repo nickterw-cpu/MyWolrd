@@ -182,3 +182,37 @@ export function normalizeCommsPlans(raw) {
     };
   });
 }
+
+// ---------- Régua em calendário: "D-7", "Dia 2", "D+1" ↔ data de verdade, a partir da data do evento ----------
+function shiftDate(date, days) {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function diffDays(a, b) {
+  return Math.round((new Date(`${b}T12:00:00Z`) - new Date(`${a}T12:00:00Z`)) / 86400000);
+}
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+// Data da peça (ou "" quando o evento não tem data ou o "quando" não é D-n / Dia n / D+n).
+export function touchpointDate(when, eventDate, days = 1) {
+  if (!ISO.test(eventDate || "")) return "";
+  const w = String(when || "").trim();
+  let m = w.match(/^D\s*-\s*(\d+)$/i);
+  if (m) return shiftDate(eventDate, -Number(m[1]));
+  m = w.match(/^Dia\s*(\d+)$/i);
+  if (m) return shiftDate(eventDate, Math.max(1, Number(m[1])) - 1);
+  m = w.match(/^D\s*\+\s*(\d+)$/i);
+  if (m) return shiftDate(eventDate, Math.max(1, Number(days) || 1) - 1 + Number(m[1]));
+  return "";
+}
+
+// O contrário: a peça arrastada para um dia vira D-n, Dia n ou D+n.
+export function whenForDate(date, eventDate, days = 1) {
+  if (!ISO.test(eventDate || "") || !ISO.test(date || "")) return "";
+  const offset = diffDays(eventDate, date);
+  const total = Math.max(1, Number(days) || 1);
+  if (offset < 0) return `D-${-offset}`;
+  if (offset < total) return `Dia ${offset + 1}`;
+  return `D+${offset - total + 1}`;
+}

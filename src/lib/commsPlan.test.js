@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  AUDIENCES, CHANNELS, OBJECTIVES, TONES, KPIS, newCommsPlan, normalizeCommsPlans, planProgress, recommendChannels,
+  AUDIENCES, CHANNELS, touchpointDate, whenForDate, OBJECTIVES, TONES, KPIS, newCommsPlan, normalizeCommsPlans, planProgress, recommendChannels,
   suggestRegua, sortTouchpoints, momentOrder, phaseOf,
 } from "./commsPlan.js";
 
@@ -95,5 +95,23 @@ describe("progresso e dados salvos", () => {
     expect(out[0].extra).toBe(1);
     expect(out[0].porte).toBe("M");
     expect(normalizeCommsPlans(undefined)).toEqual([]);
+  });
+});
+
+describe("régua em calendário", () => {
+  it("transforma o quando em data a partir do evento", () => {
+    expect(touchpointDate("D-7", "2027-03-10", 2)).toBe("2027-03-03");
+    expect(touchpointDate("Dia 1", "2027-03-10", 2)).toBe("2027-03-10");
+    expect(touchpointDate("Dia 2", "2027-03-10", 2)).toBe("2027-03-11");
+    expect(touchpointDate("D+1", "2027-03-10", 2)).toBe("2027-03-12");
+    expect(touchpointDate("D-30", "2027-03-10")).toBe("2027-02-08");
+    expect(touchpointDate("D-7", "")).toBe("");
+    expect(touchpointDate("semana que vem", "2027-03-10")).toBe("");
+  });
+  it("e a data volta para D-n, Dia n ou D+n", () => {
+    expect(whenForDate("2027-03-03", "2027-03-10", 2)).toBe("D-7");
+    expect(whenForDate("2027-03-11", "2027-03-10", 2)).toBe("Dia 2");
+    expect(whenForDate("2027-03-12", "2027-03-10", 2)).toBe("D+1");
+    ["D-15", "Dia 1", "Dia 2", "D+3"].forEach((w) => expect(whenForDate(touchpointDate(w, "2027-03-10", 2), "2027-03-10", 2)).toBe(w));
   });
 });

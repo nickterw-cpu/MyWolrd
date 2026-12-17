@@ -25,7 +25,7 @@ import { diffDates, setTrainingDone, trainingDatesFromRoutines } from "./src/lib
 import { formatMoneyText, parseMoneyText } from "./src/lib/money.js";
 import { confirmReceipt as confirmReceiptEntry, findReceiptIncome, pendingReceipts, receiptDateFor } from "./src/lib/receipts.js";
 import { GIFT_STATUSES, emptyGift, giftToItem, giftsByStatus, isGiftItem, itemToGift, moveGiftsToWishlist, normalizeGift } from "./src/lib/gifts.js";
-import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua } from "./src/lib/commsPlan.js";
+import { AUDIENCES, CHANNELS, KPIS, OBJECTIVES, PLAN_STEPS, PORTES, TONES, TOUCHPOINT_STATUSES, newCommsPlan, phaseOf, planProgress, recommendChannels, sortTouchpoints, suggestRegua, touchpointDate, whenForDate } from "./src/lib/commsPlan.js";
 import {
   WARDROBE_CARE, WARDROBE_CATEGORIES, albumsWithPiece, setPieceAlbums, WARDROBE_COLORS, WARDROBE_FABRICS, WARDROBE_OCCASIONS, WARDROBE_SIZES, arrangeLookItems, emptyWardrobe,
   facetOptions, monthGrid, normalizePiece, normalizeWardrobe, pieceTitle, referencedPhotoIds, removeLook, removePiece,
@@ -1776,6 +1776,27 @@ const GlobalStyle = () => (
     .cr-rg-channel-facts dd { margin: 0; overflow-wrap: anywhere; }
     .cr-rg-phase { margin-bottom: 12px; }
     .cr-rg-phase-title { margin: 6px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--clay); }
+    .cr-rg-cal-month { margin-bottom: 16px; }
+    .cr-rg-cal-title { font-size: 16px; margin: 4px 0 8px; }
+    .cr-rg-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .cr-rg-cal-wd { font-size: 11px; color: var(--muted); text-align: center; padding-bottom: 2px; }
+    .cr-rg-cal-cell { min-height: 84px; border: 1px solid var(--line); border-radius: 10px; padding: 4px; display: flex; flex-direction: column; gap: 3px; background: var(--card, #fff); cursor: pointer; min-width: 0; }
+    .cr-rg-cal-cell.is-empty { border: none; background: transparent; cursor: default; }
+    .cr-rg-cal-cell.is-event { background: #F6E4E1; border-color: #D9A49B; }
+    .cr-rg-cal-cell.is-today { box-shadow: inset 0 0 0 2px #3F6C9E; }
+    .cr-rg-cal-day { font-size: 11.5px; font-weight: 600; display: flex; justify-content: space-between; gap: 2px; }
+    .cr-rg-cal-day em { font-style: normal; font-size: 9.5px; color: #8E3B2F; text-transform: uppercase; letter-spacing: .03em; }
+    .cr-rg-cal-chip { display: flex; align-items: center; gap: 3px; font-size: 10.5px; line-height: 1.25; text-align: left; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; background: #F3EEE6; color: inherit; cursor: pointer; min-width: 0; font-family: inherit; }
+    .cr-rg-cal-chip span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .cr-rg-cal-chip svg { flex-shrink: 0; }
+    .cr-rg-cal-chip.is-selected { outline: 2px solid #1F1B18; }
+    .cr-rg-cal-undated { margin: 4px 0 10px; }
+    .cr-rg-cal-edit { margin: 10px 0 4px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+    @media (max-width: 640px) {
+      .cr-rg-cal-cell { min-height: 58px; padding: 3px; }
+      .cr-rg-cal-chip { font-size: 9.5px; padding: 1px 3px; }
+      .cr-rg-cal-chip svg { display: none; }
+    }
     .cr-rg-touch { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
     .cr-rg-when { flex-shrink: 0; min-width: 52px; text-align: center; padding: 6px 8px; border-radius: 8px; background: #EFE8DE; font-size: 12.5px; font-weight: 700; }
     .cr-rg-touch-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
@@ -7860,7 +7881,99 @@ function CommsTip({ children }) {
   return <div className="cr-rule-box cr-rg-tip"><Lightbulb size={15} aria-hidden="true" /><div>{children}</div></div>;
 }
 
+// Régua pronta em formato de calendário: cada peça no dia dela (a partir da data do evento).
+const RG_WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+function ReguaCalendar({ plan, channelOptions, onUpdate, onRemove, onPickDay }) {
+  const [selectedId, setSelectedId] = useState(null);
+  const eventStart = plan.date;
+  const eventEnd = touchpointDate(`Dia ${Math.max(1, Number(plan.days) || 1)}`, plan.date, plan.days);
+  const dated = plan.touchpoints.map((t) => ({ t, date: touchpointDate(t.when, plan.date, plan.days) }));
+  const byDate = new Map();
+  dated.filter((x) => x.date).forEach((x) => byDate.set(x.date, [...(byDate.get(x.date) || []), x.t]));
+  const undated = dated.filter((x) => !x.date).map((x) => x.t);
+  const dates = [...byDate.keys(), eventStart, eventEnd].filter(Boolean).sort();
+  const months = [];
+  if (dates.length) {
+    let cursor = dates[0].slice(0, 7);
+    const last = dates[dates.length - 1].slice(0, 7);
+    while (cursor <= last && months.length < 24) {
+      months.push(cursor);
+      const [y, m] = cursor.split("-").map(Number);
+      cursor = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+    }
+  }
+  const selected = plan.touchpoints.find((t) => t.id === selectedId);
+  const today = todayStr();
+  const chip = (t) => (
+    <button key={t.id} type="button" className={`cr-rg-cal-chip ${selectedId === t.id ? "is-selected" : ""}`} style={TOUCH_STATUS_STYLE[t.status]}
+      title={`${t.title} · ${channelById(t.channel)?.name || t.channel} · ${t.status}`} onClick={(e) => { e.stopPropagation(); setSelectedId(t.id); }}>
+      <ChannelIcon channel={channelById(t.channel)} size={11} /><span>{t.title}</span>
+    </button>
+  );
+  return (
+    <div className="cr-rg-cal">
+      {months.map((month) => {
+        const [y, m] = month.split("-").map(Number);
+        const first = new Date(y, m - 1, 1);
+        const lead = (first.getDay() + 6) % 7;
+        const total = new Date(y, m, 0).getDate();
+        const cells = [...Array(lead).fill(null), ...Array.from({ length: total }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)];
+        return (
+          <div key={month} className="cr-rg-cal-month">
+            <p className="cr-rg-cal-title cr-serif">{["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"][m - 1]} de {y}</p>
+            <div className="cr-rg-cal-grid">
+              {RG_WEEKDAYS.map((d) => <div key={d} className="cr-rg-cal-wd">{d}</div>)}
+              {cells.map((date, i) => {
+                if (!date) return <div key={`x${i}`} className="cr-rg-cal-cell is-empty" />;
+                const isEvent = date >= eventStart && date <= eventEnd;
+                const items = byDate.get(date) || [];
+                return (
+                  <div key={date} role="button" tabIndex={0}
+                    className={`cr-rg-cal-cell ${isEvent ? "is-event" : ""} ${date === today ? "is-today" : ""}`}
+                    title="Toque no dia para adicionar uma peça nele" onClick={() => onPickDay(whenForDate(date, plan.date, plan.days))}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") onPickDay(whenForDate(date, plan.date, plan.days)); }}>
+                    <span className="cr-rg-cal-day">{Number(date.slice(8))}{isEvent && <em>evento</em>}</span>
+                    {items.map(chip)}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      {undated.length > 0 && (
+        <div className="cr-rg-cal-undated">
+          <p className="cr-label" style={{ margin: "0 0 6px" }}>Sem dia definido</p>
+          <div className="cr-row" style={{ gap: 6, flexWrap: "wrap" }}>{undated.map(chip)}</div>
+        </div>
+      )}
+      {selected && (
+        <div className="cr-card cr-rg-cal-edit">
+          <div className="cr-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <strong style={{ fontSize: 14 }}>{selected.when}{touchpointDate(selected.when, plan.date, plan.days) ? ` · ${fmtDateBR(touchpointDate(selected.when, plan.date, plan.days))}` : ""}</strong>
+            <button type="button" className="cr-btn ghost" aria-label="Fechar" onClick={() => setSelectedId(null)}><X size={14} /></button>
+          </div>
+          <input className="cr-input" aria-label="Peça" value={selected.title} onChange={(e) => onUpdate(selected.id, { title: e.target.value })} />
+          <div className="cr-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+            <input type="date" className="cr-input" aria-label="Dia da peça" style={{ flex: "1 1 150px", width: "auto" }}
+              value={touchpointDate(selected.when, plan.date, plan.days)}
+              onChange={(e) => { const when = whenForDate(e.target.value, plan.date, plan.days); if (when) onUpdate(selected.id, { when }); }} />
+            <select className="cr-select" aria-label="Canal" value={selected.channel} onChange={(e) => onUpdate(selected.id, { channel: e.target.value })} style={{ flex: "1 1 160px", width: "auto" }}>
+              {channelOptions.map((id) => <option key={id} value={id}>{channelById(id)?.name || id}</option>)}
+            </select>
+            <button type="button" className="cr-chip cr-chip-btn" style={TOUCH_STATUS_STYLE[selected.status]} title="Toque para mudar o status"
+              onClick={() => onUpdate(selected.id, { status: TOUCHPOINT_STATUSES[(TOUCHPOINT_STATUSES.indexOf(selected.status) + 1) % TOUCHPOINT_STATUSES.length] })}>{selected.status}</button>
+            <button type="button" className="cr-btn ghost danger" aria-label="Tirar peça da régua" onClick={() => { onRemove(selected.id); setSelectedId(null); }}><Trash2 size={14} /></button>
+          </div>
+        </div>
+      )}
+      <p className="cr-sub" style={{ margin: "8px 0 0", fontSize: 12 }}>Cores: sem cor = a fazer · amarelo = pronta · verde = enviada. Toque numa peça para editar ou num dia para adicionar.</p>
+    </div>
+  );
+}
+
 function CommsPlanEditor({ plan, onChange, onClose }) {
+  const [reguaView, setReguaView] = useState("calendario");
   const [step, setStep] = useState(0);
   const [confirmSuggest, setConfirmSuggest] = useState(false);
   const [newTouch, setNewTouch] = useState({ when: "", title: "", channel: "" });
@@ -7964,7 +8077,22 @@ function CommsPlanEditor({ plan, onChange, onClose }) {
               <span className="cr-sub" style={{ margin: 0, fontSize: 12.5 }}>Monta pelo porte ({PORTES.find(([id]) => id === plan.porte)?.[1].toLowerCase()}), pelos dias e pelos canais escolhidos. Depois é só ajustar.</span>
             </div>
             {plan.touchpoints.length === 0 && <p className="cr-empty">Nenhuma peça ainda. Toque em "Sugerir régua" ou adicione abaixo.</p>}
-            {PHASES.map(([phase, label]) => {
+            {plan.touchpoints.length > 0 && (
+              <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                <div className="cr-catchart-types" role="group" aria-label="Ver a régua como">
+                  {[["calendario", "Calendário"], ["lista", "Lista"]].map(([id, label]) => (
+                    <button key={id} type="button" className={`cr-tabbtn ${reguaView === id ? "active" : ""}`} aria-pressed={reguaView === id} onClick={() => setReguaView(id)}>{label}</button>
+                  ))}
+                </div>
+                {!plan.date && reguaView === "calendario" && <span className="cr-sub" style={{ margin: 0, fontSize: 12.5, color: "#96631C" }}>Informe a data do evento lá em cima para ver a régua no calendário.</span>}
+              </div>
+            )}
+            {plan.touchpoints.length > 0 && reguaView === "calendario" && plan.date && (
+              <ReguaCalendar plan={plan} channelOptions={channelOptions} onUpdate={updateTouch}
+                onRemove={(id) => set({ touchpoints: plan.touchpoints.filter((x) => x.id !== id) })}
+                onPickDay={(when) => setNewTouch({ ...newTouch, when })} />
+            )}
+            {(reguaView === "lista" || !plan.date) && PHASES.map(([phase, label]) => {
               const list = sortTouchpoints(plan.touchpoints).filter((t) => phaseOf(t.when) === phase);
               if (!list.length) return null;
               return (
