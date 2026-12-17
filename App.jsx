@@ -1777,6 +1777,7 @@ const GlobalStyle = () => (
     .cr-rg-phase { margin-bottom: 12px; }
     .cr-rg-phase-title { margin: 6px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--clay); }
     .cr-rg-cal-month { margin-bottom: 16px; }
+    .cr-rg-needdate { display: flex; gap: 12px; align-items: flex-start; padding: 14px; margin-bottom: 10px; border-color: #E5C79A; background: #FBF3E6; }
     .cr-rg-cal-title { font-size: 16px; margin: 4px 0 8px; }
     .cr-rg-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
     .cr-rg-cal-wd { font-size: 11px; color: var(--muted); text-align: center; padding-bottom: 2px; }
@@ -1796,6 +1797,7 @@ const GlobalStyle = () => (
       .cr-rg-cal-cell { min-height: 58px; padding: 3px; }
       .cr-rg-cal-chip { font-size: 9.5px; padding: 1px 3px; }
       .cr-rg-cal-chip svg { display: none; }
+      .cr-rg-cal-day em { display: none; }
     }
     .cr-rg-touch { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
     .cr-rg-when { flex-shrink: 0; min-width: 52px; text-align: center; padding: 6px 8px; border-radius: 8px; background: #EFE8DE; font-size: 12.5px; font-weight: 700; }
@@ -8084,7 +8086,16 @@ function CommsPlanEditor({ plan, onChange, onClose }) {
                     <button key={id} type="button" className={`cr-tabbtn ${reguaView === id ? "active" : ""}`} aria-pressed={reguaView === id} onClick={() => setReguaView(id)}>{label}</button>
                   ))}
                 </div>
-                {!plan.date && reguaView === "calendario" && <span className="cr-sub" style={{ margin: 0, fontSize: 12.5, color: "#96631C" }}>Informe a data do evento lá em cima para ver a régua no calendário.</span>}
+              </div>
+            )}
+            {plan.touchpoints.length > 0 && reguaView === "calendario" && !plan.date && (
+              <div className="cr-card cr-rg-needdate">
+                <CalendarDays size={22} aria-hidden="true" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <strong>Qual é a data do evento?</strong>
+                  <p className="cr-sub" style={{ margin: "2px 0 8px" }}>Com ela, cada peça (D-30, D-7, Dia 1…) cai no dia certo do calendário.</p>
+                  <input className="cr-input" type="date" aria-label="Data do evento para o calendário" value="" onChange={(e) => set({ date: e.target.value })} />
+                </div>
               </div>
             )}
             {plan.touchpoints.length > 0 && reguaView === "calendario" && plan.date && (
@@ -8092,7 +8103,7 @@ function CommsPlanEditor({ plan, onChange, onClose }) {
                 onRemove={(id) => set({ touchpoints: plan.touchpoints.filter((x) => x.id !== id) })}
                 onPickDay={(when) => setNewTouch({ ...newTouch, when })} />
             )}
-            {(reguaView === "lista" || !plan.date) && PHASES.map(([phase, label]) => {
+            {reguaView === "lista" && PHASES.map(([phase, label]) => {
               const list = sortTouchpoints(plan.touchpoints).filter((t) => phaseOf(t.when) === phase);
               if (!list.length) return null;
               return (
@@ -8104,7 +8115,7 @@ function CommsPlanEditor({ plan, onChange, onClose }) {
                       <div className="cr-rg-touch-main">
                         <input className="cr-input" aria-label="Peça" value={t.title} onChange={(e) => updateTouch(t.id, { title: e.target.value })} />
                         <div className="cr-row" style={{ gap: 6, flexWrap: "wrap" }}>
-                          <select className="cr-select" aria-label="Canal" value={t.channel} onChange={(e) => updateTouch(t.id, { channel: e.target.value })} style={{ flex: "1 1 160px", width: "auto" }}>
+                          <select className="cr-select" aria-label="Canal" value={t.channel} onChange={(e) => updateTouch(t.id, { channel: e.target.value })} style={{ flex: "1 1 160px", width: "auto", minWidth: 0, maxWidth: "100%" }}>
                             {channelOptions.map((id) => <option key={id} value={id}>{channelById(id)?.name || id}</option>)}
                           </select>
                           <button type="button" className="cr-chip cr-chip-btn" style={TOUCH_STATUS_STYLE[t.status]} title="Toque para mudar o status"
