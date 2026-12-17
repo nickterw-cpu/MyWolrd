@@ -1451,6 +1451,7 @@ const STUDY_THEMES_FLAG_KEY = "central:estudos-temas-organizados";
 const EDU_HOBBIES_FLAG_KEY = "central:hobbies-educacao-para-estudos";
 const EDU_SEGMENT_FLAG_KEY = "central:estudos-cursos-dos-hobbies-por-area";
 const INTERNSHIP_ACHIEVEMENT_FLAG_KEY = "central:conquista-efetivacao-estagio";
+const ACHIEVEMENT_MARK_FLAG_KEY = "central:conquistas-marcadas-v2";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -3317,11 +3318,14 @@ function GoalsView({ goals, setGoals, areas }) {
     return true;
   });
 
-  const active = show === "conquistas" ? [] : filtered.filter((g) => !isClosedItem("goalStatus", g.status));
+  // Conquista é só o que você marca como conquista (concluir uma meta não a transforma em conquista).
+  const metas = filtered.filter((g) => !isAchievement(g));
+  const active = show === "conquistas" ? [] : metas.filter((g) => !isClosedItem("goalStatus", g.status));
+  const finished = show === "conquistas" ? [] : metas.filter((g) => isClosedItem("goalStatus", g.status));
   // conquistas: a mais recente primeiro
-  const finished = show === "metas" ? [] : filtered.filter((g) => isClosedItem("goalStatus", g.status))
+  const achievements = show === "metas" ? [] : filtered.filter(isAchievement)
     .sort((a, b) => String(b.achievedAt || "").localeCompare(String(a.achievedAt || "")));
-  const shown = [...active, ...finished];
+  const shown = [...active, ...finished, ...achievements];
 
   const byArea = (list) => {
     const map = {};
@@ -3330,8 +3334,11 @@ function GoalsView({ goals, setGoals, areas }) {
       map[key] = map[key] || [];
       map[key].push(g);
     });
-    return areas
-      .map((a) => ({ area: a, items: map[a.id] || [] }))
+    // metas sem categoria (ou de categoria apagada) também aparecem, no fim
+    const known = new Set(areas.map((a) => a.id));
+    const loose = list.filter((g) => !known.has(g.area));
+    return [...areas.map((a) => ({ area: a, items: map[a.id] || [] })),
+      { area: { id: "__sem-categoria", name: "Sem categoria" }, items: loose }]
       .filter((grp) => grp.items.length > 0);
   };
 
@@ -3381,7 +3388,7 @@ function GoalsView({ goals, setGoals, areas }) {
         <button className="cr-btn ghost" onClick={() => setViewAll(!viewAll)}>{viewAll ? "Ver por categoria" : "Visualizar todos"}</button>
       </div>
 
-      {shown.length === 0 && <p className="cr-empty">{show === "conquistas" ? "Nenhuma conquista ainda. Quando concluir uma meta, ela aparece aqui." : "Nenhuma meta encontrada com esse filtro."}</p>}
+      {shown.length === 0 && <p className="cr-empty">{show === "conquistas" ? "Nenhuma conquista ainda. Use \"Nova conquista\" ou marque \"Isto é uma conquista\" na ficha." : "Nenhuma meta encontrada com esse filtro."}</p>}
 
       {viewAll ? (
         <div className="cr-grid cr-grid-2">
@@ -3399,9 +3406,17 @@ function GoalsView({ goals, setGoals, areas }) {
           ))}
           {finished.length > 0 && (
             <div style={active.length ? { marginTop: 28, paddingTop: 18, borderTop: "1px solid var(--line)" } : undefined}>
-              <SectionTitle title="Conquistas" count={`${finished.length}`} />
+              <SectionTitle title="Metas concluídas" count={`${finished.length}`} />
               <div className="cr-grid cr-grid-2">
-                {finished.map((g) => <GoalCard key={g.id} g={g} areas={areas} onView={() => setViewing(g)} onEdit={() => setEditing(g)} onRemove={() => remove(g.id)} onCustomize={(patch) => save({ ...g, ...patch })} dimmed={show !== "conquistas"} />)}
+                {finished.map((g) => <GoalCard key={g.id} g={g} areas={areas} onView={() => setViewing(g)} onEdit={() => setEditing(g)} onRemove={() => remove(g.id)} onCustomize={(patch) => save({ ...g, ...patch })} dimmed />)}
+              </div>
+            </div>
+          )}
+          {achievements.length > 0 && (
+            <div style={active.length || finished.length ? { marginTop: 28, paddingTop: 18, borderTop: "1px solid var(--line)" } : undefined}>
+              <SectionTitle title="Conquistas" count={`${achievements.length}`} />
+              <div className="cr-grid cr-grid-2">
+                {achievements.map((g) => <GoalCard key={g.id} g={g} areas={areas} onView={() => setViewing(g)} onEdit={() => setEditing(g)} onRemove={() => remove(g.id)} onCustomize={(patch) => save({ ...g, ...patch })} />)}
               </div>
             </div>
           )}
@@ -3436,8 +3451,8 @@ function GoalCard({ g, areas, onView, onEdit, onRemove, onCustomize, dimmed }) {
         {cardFieldShown("goals", "area") && <AreaBadge area={g.area} areas={areas} />}
         {cardFieldShown("goals", "status") && <span className="cr-chip">{listName("goalStatus", g.status)}</span>}
         {cardFieldShown("goals", "topic") && <CardTopicChip item={g} />}
-        {cardFieldShown("goals", "deadline") && g.deadline && !g.achievedAt && <span className="cr-chip">até {fmtDateShort(g.deadline)}</span>}
-        {g.status === "concluida" && (
+        {cardFieldShown("goals", "deadline") && g.deadline && !isAchievement(g) && <span className="cr-chip">até {fmtDateShort(g.deadline)}</span>}
+        {isAchievement(g) && (
           <span className="cr-chip" style={{ background: "#F5EBD3", color: "#8A6418" }}>
             <Trophy size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} />{g.achievedAt ? `Conquistada em ${fmtDateBR(g.achievedAt)}` : "Conquistada · sem data"}
           </span>
@@ -3482,7 +3497,7 @@ function GoalDetailsModal({ goal, areas, onChange, onEdit, onClose }) {
             <span className="cr-chip">{listName("goalStatus", goal.status)}</span>
             <CardTopicChip item={goal} />
             {goal.deadline && <span className="cr-chip">até {fmtDateShort(goal.deadline)}</span>}
-            {goal.status === "concluida" && <span className="cr-chip" style={{ background: "#F5EBD3", color: "#8A6418" }}><Trophy size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} />{goal.achievedAt ? `Conquistada em ${fmtDateBR(goal.achievedAt)}` : "Conquistada · sem data"}</span>}
+            {isAchievement(goal) && <span className="cr-chip" style={{ background: "#F5EBD3", color: "#8A6418" }}><Trophy size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} />{goal.achievedAt ? `Conquistada em ${fmtDateBR(goal.achievedAt)}` : "Conquistada · sem data"}</span>}
           </div>
           <div className="cr-progress-track"><div className="cr-progress-fill" style={{ width: `${goal.progress}%`, background: progressColor(goal.progress) }} /></div>
           <p className="cr-sub">{goal.progress}% concluído</p>
@@ -3513,11 +3528,16 @@ function GoalDetailsModal({ goal, areas, onChange, onEdit, onClose }) {
   );
 }
 
+// Conquista: marcada por você (Nova conquista ou "Isto é uma conquista"). Meta concluída continua sendo meta.
+function isAchievement(g) {
+  return g?.achievement === true;
+}
+
 function GoalModal({ goal, areas, onSave, onClose, asAchievement }) {
   const [form, setForm] = useState(goal || (asAchievement
-    ? { name: "", area: areas[0]?.id, deadline: "", progress: 100, status: "concluida", achievedAt: todayStr(), note: "", link: "", image: "" }
+    ? { name: "", area: areas[0]?.id, deadline: "", progress: 100, status: "concluida", achievement: true, achievedAt: todayStr(), note: "", link: "", image: "" }
     : { name: "", area: areas[0]?.id, deadline: "", progress: 0, status: "em andamento", note: "", link: "", image: "" }));
-  const achieved = isClosedItem("goalStatus", form.status) && form.status !== "cancelada";
+  const achieved = isAchievement(form);
   const autoStatus = useAutoSave(form, onSave, undefined);
   return (
     <Modal title={goal ? (achieved ? "Editar conquista" : "Editar meta") : asAchievement ? "Nova conquista" : "Nova meta"} onClose={onClose}>
@@ -3530,12 +3550,15 @@ function GoalModal({ goal, areas, onSave, onClose, asAchievement }) {
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Prazo</label>
           <input type="date" className="cr-input" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} /></div>
         <div className="cr-field" style={{ flex: 1 }}><label className="cr-label">Status</label>
-          <ManagedSelect listKey="goalStatus" value={form.status} onChange={(v) => setForm({
-            ...form, status: v,
-            // concluiu agora: a data da conquista já vem com hoje (dá para trocar)
-            ...(v === "concluida" && !form.achievedAt ? { achievedAt: todayStr(), progress: 100 } : {}),
-          })} /></div>
+          <ManagedSelect listKey="goalStatus" value={form.status} onChange={(v) => setForm({ ...form, status: v })} /></div>
       </div>
+      <label className="cr-row" style={{ cursor: "pointer", gap: 8, margin: "2px 0 12px" }}>
+        <input type="checkbox" checked={achieved} style={{ minHeight: 0 }}
+          onChange={(e) => setForm(e.target.checked
+            ? { ...form, achievement: true, status: "concluida", progress: 100, achievedAt: form.achievedAt || todayStr() }
+            : { ...form, achievement: false })} />
+        <span style={{ fontSize: 14 }}><Trophy size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />Isto é uma conquista</span>
+      </label>
       {achieved && (
         <div className="cr-field"><label className="cr-label">Data da conquista</label>
           <input type="date" className="cr-input" value={form.achievedAt || ""} onChange={(e) => setForm({ ...form, achievedAt: e.target.value })} /></div>
@@ -15065,7 +15088,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag, extraEssentialsFlag, studyThemesFlag, eduHobbiesFlag, eduSegmentFlag, internshipFlag] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag, extraEssentialsFlag, studyThemesFlag, eduHobbiesFlag, eduSegmentFlag, internshipFlag, achievementMarkFlag] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -15113,6 +15136,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(EDU_HOBBIES_FLAG_KEY, false), false),
         withTimeout(storageGet(EDU_SEGMENT_FLAG_KEY, false), false),
         withTimeout(storageGet(INTERNSHIP_ACHIEVEMENT_FLAG_KEY, false), false),
+        withTimeout(storageGet(ACHIEVEMENT_MARK_FLAG_KEY, false), false),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -15276,10 +15300,20 @@ export default function App({ onSignOut }) {
         if (!already) {
           const career = (ar || []).find((a) => /carreira|profiss|trabalho/i.test((a?.name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
           finalGoals = [...list, { id: uid(), name: "Efetivação do estágio", area: career?.id || (ar || [])[0]?.id || "", deadline: "", progress: 100,
-            status: "concluida", achievedAt: "", note: "", link: "", image: "" }];
+            status: "concluida", achievement: true, achievedAt: "", note: "", link: "", image: "" }];
           bg(storageSet(KEYS.goals, finalGoals));
         }
         bg(storageSet(INTERNSHIP_ACHIEVEMENT_FLAG_KEY, true));
+      }
+      // Conquista passou a ser marcada à parte: só a Efetivação do estágio é conquista; as metas concluídas voltam a ser metas
+      if (!achievementMarkFlag) {
+        const plain = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        const list = Array.isArray(finalGoals) ? finalGoals : [];
+        if (list.some((g) => plain(g?.name).includes("efetivacao do estagio") && g.achievement !== true)) {
+          finalGoals = list.map((g) => (plain(g?.name).includes("efetivacao do estagio") ? { ...g, achievement: true } : g));
+          bg(storageSet(KEYS.goals, finalGoals));
+        }
+        bg(storageSet(ACHIEVEMENT_MARK_FLAG_KEY, true));
       }
       { const ns = migrateSelfcareContent(normalizeSelfcareStatus(finalSelfcare));
         if (ns !== finalSelfcare) { finalSelfcare = ns; bg(storageSet(KEYS.selfcare, finalSelfcare)); } }
