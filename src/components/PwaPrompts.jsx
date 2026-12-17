@@ -12,13 +12,21 @@ export default function PwaPrompts() {
         if (registration.waiting && navigator.serviceWorker.controller) setWaitingFromBefore(true);
       };
       check();
+      // versão nova que termina de baixar depois da conferência: o aviso aparece assim que ela fica pronta
+      registration.addEventListener("updatefound", () => {
+        const worker = registration.installing;
+        worker?.addEventListener("statechange", () => { if (worker.state === "installed") check(); });
+      });
       const lookForUpdate = () => {
         if (navigator.onLine === false) return;
         registration.update().then(check).catch(() => {});
       };
-      // Procura versão nova ao voltar para o app e a cada hora com o app aberto.
+      // Procura versão nova logo ao abrir, ao voltar para o app (ou para a janela) e a cada 5 minutos com o app aberto.
+      lookForUpdate();
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lookForUpdate(); });
-      setInterval(lookForUpdate, 60 * 60 * 1000);
+      window.addEventListener("focus", lookForUpdate);
+      window.addEventListener("online", lookForUpdate);
+      setInterval(lookForUpdate, 5 * 60 * 1000);
     },
     onRegisterError(error) {
       console.error("Não foi possível registrar o service worker da Central.", error);

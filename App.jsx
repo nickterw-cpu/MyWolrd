@@ -1424,7 +1424,7 @@ const DEFAULT_INVESTMENT_CATEGORIES = [
 ];
 
 // Número da versão que aparece no rodapé do menu (para saber se o arquivo aberto é o mais recente)
-const APP_BUILD = "versão 11";
+const APP_BUILD = "versão 12";
 
 const DEFAULT_SETTINGS = {
   name: "",
