@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { procedureNextDate, reprocessProcedurePlanned } from "./procedurePlanned.js";
+import { followAgendaDates, procedureNextDate, reprocessProcedurePlanned } from "./procedurePlanned.js";
 
 const today = "2026-11-26";
 let n = 0;
@@ -129,5 +129,29 @@ describe("relatório: procedimentos que já estavam vinculados", () => {
     const r = reprocessProcedurePlanned([card], finance, { today: "2026-11-26", newId: () => "x", convertExisting: false });
     expect(r.changed).toBe(false);
     expect(r.report.linked).toEqual([{ id: "r", name: "Raiz", date: "2026-12-20", amount: 120, status: "previsto" }]);
+  });
+});
+
+describe("followAgendaDates", () => {
+  const today = "2026-12-16";
+  const card = { id: "b1", name: "Botox", scheduledDate: "2026-12-17", gcalSessions: [{ key: "k", start: "2026-12-18T10:00:00" }], financeLink: { key: "f1" } };
+  it("data mudada na agenda: card e previsto vão para o novo dia", () => {
+    const out = followAgendaDates([card], [{ id: "f1", date: "2026-12-17", status: "previsto", amount: 900 }], today);
+    expect(out.beauty[0].scheduledDate).toBe("2026-12-18");
+    expect(out.finance[0].date).toBe("2026-12-18");
+    expect(out.finance[0].amount).toBe(900);
+  });
+  it("lançamento já pago não muda de data", () => {
+    const fin = [{ id: "f1", date: "2026-12-17", status: "pago", amount: 900 }];
+    expect(followAgendaDates([card], fin, today).finance).toBe(fin);
+  });
+  it("sem mudança devolve as mesmas listas", () => {
+    const ok = { ...card, scheduledDate: "2026-12-18" };
+    const fin = [{ id: "f1", date: "2026-12-18", status: "previsto" }];
+    const out = followAgendaDates([ok], fin, today);
+    expect(out.changed).toBe(false);
+  });
+  it("próxima data: a agenda vale mais que a data antiga do app", () => {
+    expect(procedureNextDate(card, today)).toBe("2026-12-18");
   });
 });

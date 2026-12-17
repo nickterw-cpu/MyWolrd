@@ -7,9 +7,9 @@ import {
   financeLinkKey, currentFinanceLink, financeUnregisterRequested, groupEntries, isProcedureExpense, linkedCardFor, planInstallments, procedureSessionCount,
   procedureTotal, shiftMonth as shiftMonthStr, syncCardFromFinance, syncFinanceFromCard,
 } from "./src/lib/procedureLink.js";
-import { cleanSelfCareTitle, syncSelfCareSessions } from "./src/lib/selfCareSync.js";
-import { reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
-import { procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
+import { cleanSelfCareTitle, matchKey, syncSelfCareSessions } from "./src/lib/selfCareSync.js";
+import { followAgendaDates, procedureNextDate, reprocessProcedurePlanned } from "./src/lib/procedurePlanned.js";
+import { procedureAppScheduledDate, procedureHasFutureSession, procedureNextSession } from "./src/lib/procedureSessions.js";
 import { garmentBox, zoomFrame } from "./src/lib/garmentPhoto.js";
 import {
   OPPORTUNITY_STATUSES, OPPORTUNITY_TYPES, PLAN_LEVELS, addChecklistItem, checklistProgress, daysUntil, normalizeCareerHub, removeChecklistItem,
@@ -20,6 +20,7 @@ import { updateAgendaRoutines } from "./src/lib/agendaImport.js";
 import { EXTRA_ESSENTIALS, addShoppingList } from "./src/lib/wishlistImport.js";
 import { addFitnessGoals } from "./src/lib/fitnessGoals.js";
 import { organizeCourseThemes } from "./src/lib/studyThemes.js";
+import { moveEducationHobbies } from "./src/lib/hobbiesToStudy.js";
 import { diffDates, setTrainingDone, trainingDatesFromRoutines } from "./src/lib/trainingSync.js";
 import { formatMoneyText, parseMoneyText } from "./src/lib/money.js";
 import { confirmReceipt as confirmReceiptEntry, findReceiptIncome, pendingReceipts, receiptDateFor } from "./src/lib/receipts.js";
@@ -1133,7 +1134,7 @@ function ProcedureSectionsManager({ items, beauty, setBeauty, setItems, initialT
             onChange={(event) => rename(item.id, event.target.value)}
             onBlur={() => setEditingId(null)}
             onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-          <button type="button" className="cr-btn ghost danger" title="Excluir título" aria-label={`Excluir ${item.name}`}
+          <button data-asks="1" type="button" className="cr-btn ghost danger" title="Excluir título" aria-label={`Excluir ${item.name}`}
             onClick={() => setConfirmDel(index)}><Trash2 size={13} /></button>
         </div>
       ))}
@@ -1224,7 +1225,7 @@ function WishlistStatusManager({ items, setItems, shopping, setShopping, onClose
             <input type="checkbox" checked={!!item.closed} onChange={() => commit(rows.map((entry) => entry.id === item.id ? { ...entry, closed: !entry.closed } : entry))} />
             Finalizado
           </label>
-          <button type="button" className="cr-btn ghost danger" title="Excluir status" aria-label={`Excluir ${item.name}`}
+          <button data-asks="1" type="button" className="cr-btn ghost danger" title="Excluir status" aria-label={`Excluir ${item.name}`}
             onClick={() => setConfirmDel(index)}><Trash2 size={13} /></button>
         </div>
       ))}
@@ -1447,6 +1448,7 @@ const GIFTS_SEED_FLAG_KEY = "central:presentes-ele-wishlist-v2";
 const FITNESS_GOALS_FLAG_KEY = "central:objetivos-treino-1226";
 const EXTRA_ESSENTIALS_FLAG_KEY = "central:essenciais-protetor-labial";
 const STUDY_THEMES_FLAG_KEY = "central:estudos-temas-organizados";
+const EDU_HOBBIES_FLAG_KEY = "central:hobbies-educacao-para-estudos";
 const DASHBOARD_LAYOUT_V2_FLAG_KEY = "central:dashboard-layout-v2";
 
 const BEAUTY_OBJECTIVES_MIGRATION_FLAG_KEY = "central:beauty-objectives-migration-v1";
@@ -2014,6 +2016,17 @@ const GlobalStyle = () => (
     .cr-proc-alert-meta { font-size: 12.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
     .cr-proc-alert-badge { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: #8F1111; color: #FFFDF8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
     .central-root .cr-proc-alert-action { padding: 4px 10px; font-size: 12.5px; min-height: 34px; }
+    .central-root .cr-receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; }
+    .central-root .cr-receipt-info { min-width: 0; }
+    .central-root .cr-receipt-info strong { display: block; overflow-wrap: anywhere; }
+    .central-root .cr-receipt-amount { white-space: nowrap; text-align: right; }
+    .central-root .cr-receipt-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+    @media (max-width: 640px) {
+      .central-root .cr-receipt-row { grid-template-columns: minmax(0, 1fr) auto; }
+      .central-root .cr-receipt-actions { grid-column: 1 / -1; }
+    }
+    .central-root .cr-snooze-select { width: auto; min-height: 34px; padding: 4px 28px 4px 10px; font-size: 12.5px; background-color: transparent; }
+    .central-root .cr-proc-alert-item.is-snoozed { opacity: .6; }
     .cr-proc-alerts-warn { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
     .central-root .cr-proc-alerts-warn input { width: 64px; padding: 4px 8px; min-height: 32px; font-size: 14px; }
     .cr-summary-block {
@@ -3287,6 +3300,8 @@ function GoalsView({ goals, setGoals, areas }) {
   const [filterStatus, setFilterStatus] = useState("todos");
   const [filterArea, setFilterArea] = useState("todas");
   const [viewAll, setViewAll] = useState(false);
+  // Metas (em aberto), Conquistas (concluídas) ou tudo
+  const [show, setShow] = useState("tudo");
   const save = (data) => { setGoals(upsertById(goals, data)); };
   const remove = (id) => setGoals(goals.filter((x) => x.id !== id));
   const updateGoal = (data) => {
@@ -3300,8 +3315,9 @@ function GoalsView({ goals, setGoals, areas }) {
     return true;
   });
 
-  const active = filtered.filter((g) => !isClosedItem("goalStatus", g.status));
-  const finished = filtered.filter((g) => isClosedItem("goalStatus", g.status));
+  const active = show === "conquistas" ? [] : filtered.filter((g) => !isClosedItem("goalStatus", g.status));
+  const finished = show === "metas" ? [] : filtered.filter((g) => isClosedItem("goalStatus", g.status));
+  const shown = [...active, ...finished];
 
   const byArea = (list) => {
     const map = {};
@@ -3319,8 +3335,8 @@ function GoalsView({ goals, setGoals, areas }) {
     <div>
       <div className="cr-row" style={{ justifyContent: "space-between" }}>
         <div>
-          <h1 className="cr-h1 cr-serif">Metas</h1>
-          <p className="cr-sub">Objetivos de curto, médio e longo prazo.</p>
+          <h1 className="cr-h1 cr-serif">Metas e Conquistas</h1>
+          <p className="cr-sub">Objetivos de curto, médio e longo prazo, e tudo que você já conquistou.</p>
         </div>
         <div className="cr-row cr-add-row">
           <CardFieldsTabButton tab="goals" />
@@ -3339,6 +3355,13 @@ function GoalsView({ goals, setGoals, areas }) {
           </div>
         );
       })()}
+      <div className="cr-catchart-types" role="group" aria-label="Mostrar" style={{ margin: "14px 0 0" }}>
+        {[["metas", "Veja suas metas"], ["conquistas", "Veja suas conquistas"], ["tudo", "Veja tudo"]].map(([id, label]) => (
+          <button key={id} type="button" className={`cr-tabbtn ${show === id ? "active" : ""}`} aria-pressed={show === id} onClick={() => setShow(id)}>
+            {id === "conquistas" && <Trophy size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />}{label}
+          </button>
+        ))}
+      </div>
       <div className="cr-row" style={{ margin: "14px 0", flexWrap: "wrap" }}>
         <select className="cr-select" style={{ maxWidth: 190 }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
           <option value="todos">Todos os status</option>
@@ -3353,11 +3376,11 @@ function GoalsView({ goals, setGoals, areas }) {
         <button className="cr-btn ghost" onClick={() => setViewAll(!viewAll)}>{viewAll ? "Ver por categoria" : "Visualizar todos"}</button>
       </div>
 
-      {filtered.length === 0 && <p className="cr-empty">Nenhuma meta encontrada com esse filtro.</p>}
+      {shown.length === 0 && <p className="cr-empty">{show === "conquistas" ? "Nenhuma conquista ainda. Quando concluir uma meta, ela aparece aqui." : "Nenhuma meta encontrada com esse filtro."}</p>}
 
       {viewAll ? (
         <div className="cr-grid cr-grid-2">
-          {filtered.map((g) => <GoalCard key={g.id} g={g} areas={areas} onView={() => setViewing(g)} onEdit={() => setEditing(g)} onRemove={() => remove(g.id)} onCustomize={(patch) => save({ ...g, ...patch })} />)}
+          {shown.map((g) => <GoalCard key={g.id} g={g} areas={areas} onView={() => setViewing(g)} onEdit={() => setEditing(g)} onRemove={() => remove(g.id)} onCustomize={(patch) => save({ ...g, ...patch })} />)}
         </div>
       ) : (
         <div>
@@ -3370,10 +3393,10 @@ function GoalsView({ goals, setGoals, areas }) {
             </div>
           ))}
           {finished.length > 0 && (
-            <div style={{ marginTop: 28, paddingTop: 18, borderTop: "1px solid var(--line)" }}>
-              <SectionTitle title="Concluídas" count={`${finished.length}`} />
+            <div style={active.length ? { marginTop: 28, paddingTop: 18, borderTop: "1px solid var(--line)" } : undefined}>
+              <SectionTitle title="Conquistas" count={`${finished.length}`} />
               <div className="cr-grid cr-grid-2">
-                {finished.map((g) => <GoalCard key={g.id} g={g} areas={areas} onView={() => setViewing(g)} onEdit={() => setEditing(g)} onRemove={() => remove(g.id)} onCustomize={(patch) => save({ ...g, ...patch })} dimmed />)}
+                {finished.map((g) => <GoalCard key={g.id} g={g} areas={areas} onView={() => setViewing(g)} onEdit={() => setEditing(g)} onRemove={() => remove(g.id)} onCustomize={(patch) => save({ ...g, ...patch })} dimmed={show !== "conquistas"} />)}
               </div>
             </div>
           )}
@@ -3578,7 +3601,7 @@ function HabitsView({ habits, setHabits, areas }) {
                   </span>
                 </button>
                 <span className="cr-habit-streak" title="Dias seguidos"><Flame size={13} /> {streakFor(h)}</span>
-                <button className="cr-btn ghost danger cr-habit-del" title="Excluir" aria-label="Excluir hábito" onClick={() => setConfirmDel(h)}><Trash2 size={13} /></button>
+                <button data-asks="1" className="cr-btn ghost danger cr-habit-del" title="Excluir" aria-label="Excluir hábito" onClick={() => setConfirmDel(h)}><Trash2 size={13} /></button>
               </div>
               <div className="cr-habit-week" dir="ltr">
                 {days.map((d) => {
@@ -4197,7 +4220,10 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
   };
   // Efetivar um previsto: abre a ficha do mesmo lançamento já como pago (hoje) para conferir valor, data e pagamento.
   // Previsto parcelado: todas as parcelas viram lançadas de uma vez (ficam no crédito do mês de cada fatura).
-  const effect = (entry) => {
+  // Pagar é sempre confirmado antes (um toque sem querer não paga nada).
+  const [askEffect, setAskEffect] = useState(null);
+  const effect = (entry) => setAskEffect(entry);
+  const doEffect = (entry) => {
     const original = manualFinance.find((item) => item.id === entry.id) || entry;
     setDetail(null);
     if (original.installmentGroup && original.installmentGroup.kind !== "sessions") {
@@ -4326,6 +4352,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
   const showInvoiceMonth = (month) => {
     setSelectedMonth(month);
   };
+  const [askInvoicePaid, setAskInvoicePaid] = useState(false);
   const setInvoicePaidStatus = (paidStatus) => {
     if (!invoiceDetails) return;
     const { card, remaining } = invoiceDetails;
@@ -4641,64 +4668,39 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
               </>
             );
           })()}
-          {settings.plannedReportV9 && !settings.plannedReportV9.dismissed && (() => {
-            const R = settings.plannedReportV9;
-            const groups = [["created", "Criados agora"], ["linked", "Já estavam em Finanças"]].filter(([key]) => (R[key] || []).length);
-            const skipped = R.skipped || [];
-            const empty = !groups.length && !skipped.length;
-            return (
-              <FinanceNotice onOpen={() => goTo("beauty")} icon={<CalendarClock size={16} />} title="Previstos dos procedimentos"
-                subtitle={empty ? "Nenhum procedimento com sessão futura encontrado." : "Sessões futuras dos procedimentos estéticos viraram gastos previstos."}
-                onClose={() => setSettings({ ...settings, plannedReportV9: { ...R, dismissed: true } })}>
-                {groups.map(([key, label]) => (
-                  <div key={key} className="cr-notice-group">
-                    <p className="cr-notice-label">{label}</p>
-                    {R[key].map((item) => (
-                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}>
-                        <span><strong>{item.name}</strong><small>{fmtDateBR(item.date)}{item.status ? ` · ${listName("financeStatus", item.status.split(", ")[0])}${item.status.includes(",") ? " e outros" : ""}` : ""}</small></span>
-                        <span className="cr-notice-value">{fmtBRL(item.amount)}<ChevronRight size={14} /></span>
-                      </button>
-                    ))}
-                  </div>
-                ))}
-                {skipped.length > 0 && (
-                  <div className="cr-notice-group">
-                    <p className="cr-notice-label">Ficaram de fora</p>
-                    {skipped.map((item) => (
-                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}><span><strong>{item.name}</strong><small>{item.reason}</small></span><ChevronRight size={14} /></button>
-                    ))}
-                  </div>
-                )}
-              </FinanceNotice>
-            );
-          })()}
-          {settings.plannedReportV8 && !settings.plannedReportV8.dismissed && (() => {
-            const R = settings.plannedReportV8;
-            const groups = [["created", "Previsto criado"], ["converted", "Já existia e virou previsto"]].filter(([key]) => (R[key] || []).length);
-            const skipped = R.skipped || [];
+          {/* Procedimentos agendados: lista viva (agenda e Finanças de hoje). Substitui os dois relatórios antigos,
+              que eram uma foto do dia em que foram gerados e ficavam com datas velhas e itens repetidos. */}
+          {(() => {
+            const today = todayStr();
+            const items = (beauty || []).filter((b) => b && !b.archived)
+              .map((b) => {
+                const date = procedureNextDate(b, today);
+                if (!date) return null;
+                const key = b.financeLink?.key;
+                const entries = key ? (manualFinance || []).filter((entry) => financeLinkKey(entry) === key && entry.status !== "cancelado") : [];
+                const amount = entries.length ? entries.reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0) : procedureTotal(b);
+                const status = [...new Set(entries.map((entry) => entry.status || "pago"))];
+                return { id: b.id, name: b.name || "Procedimento", date, amount, status, inFinance: entries.length > 0 };
+              })
+              .filter(Boolean)
+              .sort((x, y) => x.date.localeCompare(y.date));
+            if (!items.length) return null;
+            const signature = items.map((item) => `${item.id}@${item.date}`).join("|");
+            if (settings.procNoticeDismissed === signature) return null;
             return (
               <FinanceNotice onOpen={() => goTo("beauty")} icon={<CalendarClock size={16} />} title="Procedimentos agendados"
-                subtitle="Agora aparecem como gastos previstos do mês."
-                onClose={() => setSettings({ ...settings, plannedReportV8: { ...R, dismissed: true } })}>
-                {groups.map(([key, label]) => (
-                  <div key={key} className="cr-notice-group">
-                    <p className="cr-notice-label">{label}</p>
-                    {R[key].map((item) => (
-                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}>
-                        <span><strong>{item.name}</strong><small>{fmtDateBR(item.date)}</small></span>
-                        <span className="cr-notice-value">{fmtBRL(item.amount)}<ChevronRight size={14} /></span>
-                      </button>
-                    ))}
-                  </div>
-                ))}
-                {skipped.length > 0 && (
-                  <div className="cr-notice-group">
-                    <p className="cr-notice-label">Ficaram de fora</p>
-                    {skipped.map((item) => (
-                      <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}><span><strong>{item.name}</strong><small>{item.reason} · informe o valor no procedimento para entrar</small></span><ChevronRight size={14} /></button>
-                    ))}
-                  </div>
-                )}
+                subtitle="Próximas sessões e quanto cada uma pesa em Finanças."
+                onClose={() => setSettings({ ...settings, procNoticeDismissed: signature })}>
+                <div className="cr-notice-group">
+                  {items.map((item) => (
+                    <button type="button" key={item.id} className="cr-notice-row is-link" title="Abrir o procedimento" onClick={() => openProcedure(item.id)}>
+                      <span><strong>{item.name}</strong><small>{fmtDateBR(item.date)}{item.inFinance
+                        ? ` · ${listName("financeStatus", item.status[0])}${item.status.length > 1 ? " e outros" : ""}`
+                        : " · ainda não está em Finanças"}</small></span>
+                      <span className="cr-notice-value">{item.amount > 0 ? fmtBRL(item.amount) : "sem valor"}<ChevronRight size={14} /></span>
+                    </button>
+                  ))}
+                </div>
               </FinanceNotice>
             );
           })()}
@@ -4932,7 +4934,7 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
                   <div className="cr-row" style={{ flexWrap: "wrap", marginBottom: 6 }}>
                     {status === "paga"
                       ? <button type="button" className="cr-btn" onClick={() => setInvoicePaidStatus("aberta")}>Reabrir fatura</button>
-                      : <button type="button" className="cr-btn primary" disabled={total <= 0} onClick={() => setInvoicePaidStatus("paga")}><Check size={14} /> Marcar como paga</button>}
+                      : <button type="button" className="cr-btn primary" disabled={total <= 0} onClick={() => setAskInvoicePaid(true)}><Check size={14} /> Marcar como paga</button>}
                     <button type="button" className="cr-btn ghost" onClick={() => setEditingInvoiceCard(card)}>Editar saldo informado</button>
                   </div>
                   {existingAmount > 0 && <p className="cr-sub" style={{ margin: "0 0 10px" }}>Inclui saldo informado manualmente: {fmtBRL(existingAmount)}.</p>}
@@ -5075,6 +5077,18 @@ function FinanceView({ finance: manualFinance, setFinance, shopping, setShopping
           categories={settings.financeCategories || DEFAULT_SETTINGS.financeCategories} />
       )}
       {detail && <FinanceDetailModal detail={detail} accounts={accounts} cards={cards} onOpenEntry={openEntryFromDetail} onClose={() => setDetail(null)} onEffect={effect} />}
+      {askEffect && (
+        <ConfirmModal title="Você tem certeza que quer pagar isso?"
+          message={<><strong>{askEffect.desc || askEffect.category || "Lançamento"}</strong> · {fmtBRL(Number(askEffect.amount) || 0)}<br />Ele deixa de ser previsto e passa a contar como pago.</>}
+          confirmLabel="Sim, pagar" onCancel={() => setAskEffect(null)}
+          onConfirm={() => { const entry = askEffect; setAskEffect(null); doEffect(entry); }} />
+      )}
+      {askInvoicePaid && (
+        <ConfirmModal title="Você tem certeza que quer pagar esta fatura?"
+          message="A fatura fica marcada como paga. Se foi sem querer, dá para reabrir depois."
+          confirmLabel="Sim, pagar" onCancel={() => setAskInvoicePaid(false)}
+          onConfirm={() => { setAskInvoicePaid(false); setInvoicePaidStatus("paga"); }} />
+      )}
       {editScopeAsk && (
         <Modal size="small" title="Editar parcela" onClose={() => setEditScopeAsk(null)}>
           <p style={{ fontSize: 14, lineHeight: 1.5, marginTop: 0 }}>
@@ -5334,21 +5348,23 @@ function FinancePlanningPanel({ finance, manualFinance, setFinance, month, setti
           const registered = !!matchingIncome;
           const received = matchingIncome && (!matchingIncome.status || matchingIncome.status === "pago");
           return (
-            <div className="cr-list-row" id={`finance-receipt-${receipt.id}`} key={receipt.id}>
-              <div style={{ flex: 1 }}>
+            <div className="cr-list-row cr-receipt-row" id={`finance-receipt-${receipt.id}`} key={receipt.id}>
+              <div className="cr-receipt-info">
                 <strong>{receipt.description}</strong>
                 <div className="cr-sub" style={{ margin: 0 }}>{date ? fmtDateShort(date) : "Não previsto neste mês"} · {receipt.frequency === "mensal" ? "Mensal" : "Pontual"}</div>
               </div>
-              <strong>{fmtBRL(receipt.amount)}</strong>
-              {date && (received
-                ? <span className="cr-chip" style={{ background: "#E3EBDF", color: "#4F6B49" }}>Recebido</span>
-                : registered
-                  ? <button className="cr-btn primary" disabled={date > todayStr() || !manualFinance.some((entry) => entry.id === matchingIncome.id)}
-                      title={date > todayStr() ? `Libera em ${fmtDateShort(date)}` : "Marca o lançamento que já existe como recebido"}
-                      onClick={() => confirmReceipt(matchingIncome, date)}>Confirmar recebimento</button>
-                  : <button className="cr-btn" disabled={date > todayStr()} title={date > todayStr() ? `Libera em ${fmtDateShort(date)}` : undefined} onClick={() => registerReceipt(receipt, date)}>Registrar recebimento</button>)}
-              <button className="cr-btn ghost" aria-label="Editar recebimento previsto" title="Editar" onClick={() => startEditReceipt(receipt)}><Pencil size={13} /></button>
-              <button className="cr-btn ghost danger" aria-label="Remover recebimento previsto" onClick={() => removeReceipt(receipt.id)}><Trash2 size={13} /></button>
+              <strong className="cr-receipt-amount">{fmtBRL(receipt.amount)}</strong>
+              <div className="cr-receipt-actions">
+                {date && (received
+                  ? <span className="cr-chip" style={{ background: "#E3EBDF", color: "#4F6B49" }}>Recebido</span>
+                  : registered
+                    ? <button className="cr-btn primary" disabled={date > todayStr() || !manualFinance.some((entry) => entry.id === matchingIncome.id)}
+                        title={date > todayStr() ? `Libera em ${fmtDateShort(date)}` : "Marca o lançamento que já existe como recebido"}
+                        onClick={() => confirmReceipt(matchingIncome, date)}>Confirmar recebimento</button>
+                    : <button className="cr-btn" disabled={date > todayStr()} title={date > todayStr() ? `Libera em ${fmtDateShort(date)}` : undefined} onClick={() => registerReceipt(receipt, date)}>Registrar recebimento</button>)}
+                <button className="cr-btn ghost" aria-label="Editar recebimento previsto" title="Editar" onClick={() => startEditReceipt(receipt)}><Pencil size={13} /></button>
+                <button className="cr-btn ghost danger" aria-label="Remover recebimento previsto" onClick={() => removeReceipt(receipt.id)}><Trash2 size={13} /></button>
+              </div>
             </div>
           );
         })}
@@ -5937,7 +5953,7 @@ function InvestmentsPanel({ investments, setInvestments, settings, setSettings, 
               <button className="cr-btn ghost" style={{ padding: "4px 6px" }} disabled={categories.indexOf(c) === 0} onClick={() => setCategories(moveItem(categories, categories.indexOf(c), -1))}>↑</button>
               <button className="cr-btn ghost" style={{ padding: "4px 6px" }} disabled={categories.indexOf(c) === categories.length - 1} onClick={() => setCategories(moveItem(categories, categories.indexOf(c), 1))}>↓</button>
               <input className="cr-input" value={c.name} onChange={(e) => setCategories(categories.map((x) => x.id === c.id ? { ...x, name: e.target.value } : x))} />
-              <button className="cr-btn ghost danger" onClick={() => setConfirmDel(c)}><Trash2 size={13} /></button>
+              <button data-asks="1" className="cr-btn ghost danger" onClick={() => setConfirmDel(c)}><Trash2 size={13} /></button>
             </div>
           ))}
           <button className="cr-btn primary" onClick={() => setCategories([...categories, { id: uid(), name: "Novo objetivo" }])}><Plus size={13} /> Adicionar novo objetivo</button>
@@ -7079,7 +7095,7 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
                 <button className="cr-btn ghost" title="Descer área" disabled={areaIdx === studyAreas.length - 1} onClick={() => setStudyAreas(moveItem(studyAreas, areaIdx, 1))}>↓</button>
                 <button className="cr-btn primary" onClick={() => { setOpenAreas({ ...openAreas, [area.id]: true }); setEditingCourse({ item: null, areaId: area.id }); }}><Plus size={13} /> Adicionar curso</button>
                 <button className="cr-btn ghost" title="Editar área" onClick={() => setEditingArea(area)}><Pencil size={13} /></button>
-                <button className="cr-btn ghost danger" title="Excluir área" onClick={() => setConfirmArea({ area, n: all.length })}><Trash2 size={13} /></button>
+                <button data-asks="1" className="cr-btn ghost danger" title="Excluir área" onClick={() => setConfirmArea({ area, n: all.length })}><Trash2 size={13} /></button>
               </div>
             </div>
             {all.length > 0 && (
@@ -7125,6 +7141,7 @@ function StudyView({ study, setStudy, studyAreas, setStudyAreas }) {
                         {links.map((l, i) => (
                           <button key={l.id || i} className="cr-btn primary" onClick={() => openExternalLink(l.url)}><Link2 size={14} /> {linkLabel(l)}</button>
                         ))}
+                        <button className="cr-btn ghost" style={{ marginLeft: "auto" }} onClick={() => setEditingCourse({ item: c, areaId: area.id })}>Ver detalhes <ChevronRight size={13} /></button>
                       </div>
                     </div>
                   );
@@ -7375,7 +7392,7 @@ function CareerPlans({ hub, save, onShowOpportunities }) {
                       </div>
                       <div className="cr-row" style={{ gap: 2, flexShrink: 0 }}>
                         <button className="cr-btn ghost" aria-label="Editar plano" onClick={() => setEditing(p)}><Pencil size={14} /></button>
-                        <button className="cr-btn ghost danger" aria-label="Excluir plano" onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
+                        <button data-asks="1" className="cr-btn ghost danger" aria-label="Excluir plano" onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
                       </div>
                     </div>
                     {p.notes && <p className="cr-career-text">{p.notes}</p>}
@@ -7442,7 +7459,7 @@ function CareerOpportunities({ hub, save, planFilter, setPlanFilter }) {
                   </select>
                   {o.link && <button className="cr-btn" onClick={() => openExternalLink(o.link)}><ExternalLink size={13} /> Abrir</button>}
                   <button className="cr-btn ghost" aria-label="Editar oportunidade" onClick={() => setEditing(o)}><Pencil size={14} /></button>
-                  <button className="cr-btn ghost danger" aria-label="Excluir oportunidade" onClick={() => setDeleting(o)}><Trash2 size={14} /></button>
+                  <button data-asks="1" className="cr-btn ghost danger" aria-label="Excluir oportunidade" onClick={() => setDeleting(o)}><Trash2 size={14} /></button>
                 </div>
               </div>
             );
@@ -7681,7 +7698,7 @@ function CommsNotebook({ hub, save }) {
               <h3 className="cr-career-plan-title" style={{ marginTop: 0 }}>{topic.title}</h3>
               <div className="cr-row" style={{ gap: 2, flexShrink: 0 }}>
                 <button className="cr-btn ghost" aria-label={`Editar ${topic.title}`} title="Editar tópico" onClick={() => setEditing(topic)}><Pencil size={14} /></button>
-                <button className="cr-btn ghost danger" aria-label={`Excluir ${topic.title}`} title="Excluir tópico" onClick={() => setDeleting(topic)}><Trash2 size={14} /></button>
+                <button data-asks="1" className="cr-btn ghost danger" aria-label={`Excluir ${topic.title}`} title="Excluir tópico" onClick={() => setDeleting(topic)}><Trash2 size={14} /></button>
               </div>
             </div>
             {topic.notes.length === 0 && <p className="cr-sub" style={{ margin: "4px 0 0" }}>Nenhuma anotação ainda.</p>}
@@ -7999,7 +8016,7 @@ function CommsPlans({ hub, save }) {
                         {p.touchpoints.length > 0 && <span className="cr-chip">{p.touchpoints.length} peças · {p.touchpoints.filter((t) => t.status === "enviada").length} enviadas</span>}
                       </div>
                     </div>
-                    <button className="cr-btn ghost danger" aria-label={`Excluir ${p.name || "régua"}`} onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
+                    <button data-asks="1" className="cr-btn ghost danger" aria-label={`Excluir ${p.name || "régua"}`} onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
                   </div>
                   <div className="cr-rg-progress" style={{ margin: "12px 0 6px" }}><div style={{ width: `${(pr.done / pr.total) * 100}%` }} /></div>
                   <p className="cr-sub" style={{ margin: "0 0 10px", fontSize: 12.5 }}>{pr.done} de {pr.total} passos · {pr.steps.filter((s) => !s.done).map((s) => s.label).slice(0, 2).join(", ") || "tudo definido"}{pr.done < pr.total ? " pendente" + (pr.total - pr.done > 1 ? "s" : "") : ""}</p>
@@ -8525,7 +8542,7 @@ function CalendarRow({ cal, busy, onPatch, onRefresh, onRemove }) {
       {cal.lastError && <p className="cr-sub" role="alert" style={{ color: "#7A1712", margin: "0 0 8px", fontSize: 12.5 }}>{cal.lastError}</p>}
       <div className="cr-row" style={{ gap: 8, flexWrap: "wrap" }}>
         <button className="cr-btn" disabled={busy} onClick={onRefresh}>Atualizar</button>
-        <button className="cr-btn ghost danger" disabled={busy} onClick={onRemove}><Trash2 size={13} /> Remover</button>
+        <button data-asks="1" className="cr-btn ghost danger" disabled={busy} onClick={onRemove}><Trash2 size={13} /> Remover</button>
       </div>
     </div>
   );
@@ -8884,7 +8901,7 @@ function RoutinesCalendar({ routines, onEdit, onToggle, onRemoveStep, onOpenDay 
             </button>
           )}
           <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-            <button type="button" className="cr-btn ghost danger" onClick={() => setConfirmRemove(current)}><Trash2 size={14} /> Excluir</button>
+            <button data-asks="1" type="button" className="cr-btn ghost danger" onClick={() => setConfirmRemove(current)}><Trash2 size={14} /> Excluir</button>
             <button type="button" className="cr-btn primary" onClick={() => { setOpenEvent(null); onEdit(current.routine); }}><Pencil size={14} /> Editar</button>
           </div>
         </Modal>
@@ -8907,7 +8924,7 @@ function RoutineListCard({ r, showDoneSteps, onToggle, onEdit, onDelete, onOpenD
         <h3 className="cr-serif" style={{ margin: 0, fontSize: 16 }}>{r.name}</h3>
         <div className="cr-row" style={{ gap: 2 }}>
           <button className="cr-btn ghost" onClick={() => onEdit(r)}><Pencil size={13} /></button>
-          <button className="cr-btn ghost danger" onClick={() => onDelete(r)}><Trash2 size={13} /></button>
+          <button data-asks="1" className="cr-btn ghost danger" onClick={() => onDelete(r)}><Trash2 size={13} /></button>
         </div>
         <span className="cr-chip" style={{ marginTop: 6, background: itemColor("routineCategory", routineCategoryId(r)), color: readableText(itemColor("routineCategory", routineCategoryId(r))) }}>
           {listName("routineCategory", routineCategoryId(r))}
@@ -9014,7 +9031,7 @@ function RoutinesView({ routines, setRoutines, embedded, gcal, setGcal, fitness,
                   </span>
                   <span className="cr-chip">{(r.steps || []).length} {(r.steps || []).length === 1 ? "etapa" : "etapas"}</span>
                   <button className="cr-btn ghost" aria-label={`Editar rotina ${r.name}`} title="Editar" onClick={() => setEditing(r)}><Pencil size={14} /></button>
-                  <button className="cr-btn ghost danger" aria-label={`Excluir rotina ${r.name}`} title="Excluir" onClick={() => setConfirmDel(r)}><Trash2 size={14} /></button>
+                  <button data-asks="1" className="cr-btn ghost danger" aria-label={`Excluir rotina ${r.name}`} title="Excluir" onClick={() => setConfirmDel(r)}><Trash2 size={14} /></button>
                 </div>
               ))}
             </div>
@@ -9267,7 +9284,7 @@ function GiftsCard({ gifts, onChange }) {
                 {g.link ? <button type="button" className="cr-btn" style={{ fontSize: 12 }} onClick={() => openExternalLink(siteUrl(g.link))}><ExternalLink size={12} /> {g.store ? `Ver na ${g.store}` : "Ver o produto"}</button> : <span />}
                 <div className="cr-row" style={{ gap: 0 }}>
                   <button type="button" className="cr-btn ghost" aria-label="Editar presente" onClick={() => setEditing(g)}><Pencil size={13} /></button>
-                  <button type="button" className="cr-btn ghost danger" aria-label="Excluir presente" onClick={() => setRemoving(g)}><Trash2 size={13} /></button>
+                  <button data-asks="1" type="button" className="cr-btn ghost danger" aria-label="Excluir presente" onClick={() => setRemoving(g)}><Trash2 size={13} /></button>
                 </div>
               </div>
             </div>
@@ -9400,29 +9417,58 @@ function TrainingAlert({ routines, setRoutines, onOpenTraining, blocked }) {
 }
 
 // Pop-up "Hora de marcar": procedimentos sem sessão agendada que já estão no prazo de marcar.
-function ProcedureBookingAlert({ beauty, settings, onOpenProcedures }) {
+// "Agora não" para marcar um procedimento: some do pop-up e da lista até a data escolhida.
+const BOOKING_SNOOZE_OPTIONS = [
+  { id: "procurando", label: "Estou procurando opções", days: 14, hint: "lembrar em 2 semanas" },
+  { id: "depois", label: "Vou deixar para mais tarde", days: 30, hint: "lembrar em 1 mês" },
+  { id: "agora-nao", label: "Não quero marcar agora", days: 90, hint: "lembrar em 3 meses" },
+];
+function bookingSnoozeOf(settings, id, today) {
+  const snooze = (settings?.procBookingSnooze || {})[id];
+  return snooze && snooze.until > today ? snooze : null;
+}
+function snoozeBooking(settings, id, optionId, today) {
+  const option = BOOKING_SNOOZE_OPTIONS.find((o) => o.id === optionId);
+  const current = { ...(settings?.procBookingSnooze || {}) };
+  if (option) current[id] = { until: addDays(today, option.days), reason: option.id };
+  else delete current[id];
+  return { ...settings, procBookingSnooze: current };
+}
+function BookingSnoozeSelect({ onPick }) {
+  return (
+    <select className="cr-select cr-snooze-select" value="" aria-label="Adiar a marcação" onClick={(event) => event.stopPropagation()}
+      onChange={(event) => { event.stopPropagation(); if (event.target.value) onPick(event.target.value); }}>
+      <option value="">Agora não…</option>
+      {BOOKING_SNOOZE_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label} ({o.hint})</option>)}
+    </select>
+  );
+}
+
+function ProcedureBookingAlert({ beauty, settings, setSettings, onOpenProcedures }) {
   const today = todayStr();
   const key = `central:proc-booking-alert:${today}`;
   const [later, setLater] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
   if (later) return null;
   const warnDays = Number.isFinite(Number(settings?.procBookingWarnDays)) && settings?.procBookingWarnDays !== ""
     ? Number(settings.procBookingWarnDays) : DEFAULT_BOOKING_WARN_DAYS;
-  const { toBook } = buildProcedureAlerts((beauty || []).filter((b) => !b.archived), today, warnDays);
+  const toBook = buildProcedureAlerts((beauty || []).filter((b) => !b.archived), today, warnDays).toBook
+    .filter(({ b }) => !bookingSnoozeOf(settings, b.id, today));
   if (!toBook.length) return null;
   const close = () => { try { localStorage.setItem(key, "1"); } catch { /* só nesta visita */ } setLater(true); };
   return (
     <Modal size="small" title="Hora de marcar" onClose={close}>
       <p className="cr-sub" style={{ marginTop: -4 }}>{toBook.length === 1 ? "Este procedimento está" : "Estes procedimentos estão"} perto da data e ainda sem sessão marcada:</p>
       {toBook.map(({ b, missing, date, days }) => (
-        <div key={b.id} className="cr-list-row" style={{ alignItems: "center" }}>
+        <div key={b.id} className="cr-list-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
           <Sparkles size={16} />
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 150 }}>
             <strong>{b.name || "Procedimento"}</strong>
             <div className="cr-sub" style={{ margin: 0 }}>
               {date ? (days < 0 ? `passou da data (${fmtDateShort(date)})` : days === 0 ? "a data é hoje" : `próxima em ${fmtDateShort(date)} · faltam ${days} ${days === 1 ? "dia" : "dias"}`)
                 : `${missing} ${missing === 1 ? "sessão" : "sessões"} para marcar`}
             </div>
           </div>
+          <BookingSnoozeSelect onPick={(optionId) => setSettings(snoozeBooking(settings, b.id, optionId, today))} />
         </div>
       ))}
       <div className="cr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
@@ -9753,7 +9799,7 @@ function MediaAttachments({ mediaKey, fitnessMedia, setFitnessMedia, allowVideo 
               )}
               <input className="cr-input cr-media-caption" placeholder="Observação" aria-label="Observação do anexo" value={item.caption || ""}
                 onChange={(event) => setItems((list) => list.map((x) => x.id === item.id ? { ...x, caption: event.target.value } : x))} />
-              <button type="button" className="cr-btn ghost danger cr-media-remove" aria-label="Excluir anexo" title="Excluir"
+              <button data-asks="1" type="button" className="cr-btn ghost danger cr-media-remove" aria-label="Excluir anexo" title="Excluir"
                 onClick={() => setConfirmRemove(item)}><Trash2 size={14} /></button>
             </div>
           ))}
@@ -9889,7 +9935,7 @@ function MeasureTypesModal({ types, onSave, onClose }) {
         <div key={t.id} className="cr-row" style={{ marginBottom: 6 }}>
           <input className="cr-input" aria-label="Nome da medida" placeholder="Nome (ex: Panturrilha)" value={t.name} onChange={(e) => update(t.id, "name", e.target.value)} />
           <input className="cr-input" aria-label="Unidade" placeholder="cm" style={{ maxWidth: 80 }} value={t.unit || ""} onChange={(e) => update(t.id, "unit", e.target.value)} />
-          <button type="button" className="cr-btn ghost danger" aria-label={`Excluir ${t.name || "medida"}`} title="Excluir" onClick={() => setConfirmRemove(t)}><Trash2 size={14} /></button>
+          <button data-asks="1" type="button" className="cr-btn ghost danger" aria-label={`Excluir ${t.name || "medida"}`} title="Excluir" onClick={() => setConfirmRemove(t)}><Trash2 size={14} /></button>
         </div>
       ))}
       <button type="button" className="cr-btn" onClick={() => setList([...list, { id: uid(), name: "", unit: "cm" }])}><Plus size={14} /> Novo tipo de medida</button>
@@ -9994,7 +10040,7 @@ function MeasuresSection({ fitness, setFitness, fitnessMedia, setFitnessMedia })
             </div>
             <div className="cr-row" style={{ gap: 2, flex: "0 0 auto" }}>
               <button type="button" className="cr-btn ghost" aria-label="Editar registro" title="Editar" onClick={() => setEditing(m)}><Pencil size={14} /></button>
-              <button type="button" className="cr-btn ghost danger" aria-label="Excluir registro" title="Excluir" onClick={() => setConfirmRemove(m)}><Trash2 size={14} /></button>
+              <button data-asks="1" type="button" className="cr-btn ghost danger" aria-label="Excluir registro" title="Excluir" onClick={() => setConfirmRemove(m)}><Trash2 size={14} /></button>
             </div>
           </div>
         );
@@ -10111,7 +10157,7 @@ function FitnessGoalsSection({ fitness, setFitness }) {
               </div>
               <div className="cr-row" style={{ gap: 2, flex: "0 0 auto" }}>
                 <button type="button" className="cr-btn ghost" aria-label="Editar objetivo" title="Editar" onClick={() => setEditing(g)}><Pencil size={14} /></button>
-                <button type="button" className="cr-btn ghost danger" aria-label="Excluir objetivo" title="Excluir" onClick={() => setConfirmRemove(g)}><Trash2 size={14} /></button>
+                <button data-asks="1" type="button" className="cr-btn ghost danger" aria-label="Excluir objetivo" title="Excluir" onClick={() => setConfirmRemove(g)}><Trash2 size={14} /></button>
               </div>
             </div>
           );
@@ -10670,7 +10716,7 @@ function upcomingGcalSessions(b, today = todayStr()) {
 function buildProcedureAlerts(procedures, today, warnDays) {
   const upcoming = [
     ...procedures
-      .filter((b) => b.scheduledDate && b.scheduledDate >= today)
+      .filter((b) => procedureAppScheduledDate(b, today))
       .map((b) => ({ key: `app:${b.id}`, b, date: b.scheduledDate, time: b.scheduledTime || "", days: daysBetween(today, b.scheduledDate), place: b._place || b.clinic || "" })),
     ...procedures.flatMap((b) => upcomingGcalSessions(b, today).map((session) => {
       const date = session.start.slice(0, 10);
@@ -10680,6 +10726,9 @@ function buildProcedureAlerts(procedures, today, warnDays) {
   ]
     // a mesma sessão marcada no app e no Google (mesmo dia) aparece uma vez só
     .filter((item, index, all) => !(item.fromGoogle === undefined && all.some((other) => other.fromGoogle && other.b.id === item.b.id && other.date === item.date)))
+    // dois cards com o mesmo nome no mesmo dia (ex.: um criado pela agenda e outro por você): aparece uma vez só
+    .filter((item, index, all) => all.findIndex((other) => other.date === item.date
+      && matchKey(other.title || other.b.name) === matchKey(item.title || item.b.name)) === index)
     .sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
   // "Para marcar em breve": sem nenhuma sessão agendada (no app ou na agenda) e
   // (a) com sessões restantes, ou (b) recorrente com a manutenção chegando (prazo de aviso configurável).
@@ -10696,9 +10745,10 @@ function buildProcedureAlerts(procedures, today, warnDays) {
   return { upcoming, toBook };
 }
 
-function ProcedureAlertsStrip({ procedures, warnDays, onWarnDays, onOpen, onSchedule, onRegister }) {
+function ProcedureAlertsStrip({ procedures, warnDays, onWarnDays, onOpen, onSchedule, onRegister, settings, setSettings }) {
   const today = useToday();
   const { upcoming, toBook } = buildProcedureAlerts(procedures, today, warnDays);
+  const snoozed = (id) => bookingSnoozeOf(settings, id, today);
   const when = (days) => (days === 0 ? "hoje" : days === 1 ? "amanhã" : "");
   const warnControl = (
     <label className="cr-proc-alerts-warn">
@@ -10738,7 +10788,7 @@ function ProcedureAlertsStrip({ procedures, warnDays, onWarnDays, onOpen, onSche
         <h3 className="cr-serif"><Bell size={15} /> Para marcar em breve</h3>
         {toBook.length === 0 && <p className="cr-sub" style={{ margin: 0 }}>Nada para marcar agora.</p>}
         {toBook.map(({ b, date, days, missing }) => (
-          <div key={b.id} className={`cr-proc-alert-item is-book ${date && days < 0 ? "is-late" : ""}`} role="button" tabIndex={0}
+          <div key={b.id} className={`cr-proc-alert-item is-book ${date && days < 0 && !snoozed(b.id) ? "is-late" : ""} ${snoozed(b.id) ? "is-snoozed" : ""}`} role="button" tabIndex={0}
             onClick={() => onOpen(b)} onKeyDown={(event) => { if (event.target === event.currentTarget && event.key === "Enter") onOpen(b); }}>
             <span className="cr-proc-alert-name">{b.name || "Procedimento"}</span>
             <span className="cr-proc-alert-meta">
@@ -10752,6 +10802,12 @@ function ProcedureAlertsStrip({ procedures, warnDays, onWarnDays, onOpen, onSche
                 <CalendarDays size={13} /> Já marquei
               </button>
               <button type="button" className="cr-btn ghost cr-proc-alert-action" onClick={(event) => { event.stopPropagation(); onRegister(b); }}>Já fiz</button>
+              {snoozed(b.id)
+                ? <button type="button" className="cr-btn ghost cr-proc-alert-action" title="Voltar a lembrar"
+                  onClick={(event) => { event.stopPropagation(); setSettings(snoozeBooking(settings, b.id, "", today)); }}>
+                  {BOOKING_SNOOZE_OPTIONS.find((o) => o.id === snoozed(b.id).reason)?.label || "Adiado"} · até {fmtDateShort(snoozed(b.id).until)} <X size={12} />
+                </button>
+                : <BookingSnoozeSelect onPick={(optionId) => setSettings(snoozeBooking(settings, b.id, optionId, today))} />}
             </span>
           </div>
         ))}
@@ -10887,7 +10943,7 @@ function ProcedureAnalysis({ procedures, onOpen, finance = [] }) {
 
   const latest = list.map((b) => ({ b, date: procedureDoneDates(b, today).at(-1) })).filter((x) => x.date).sort((a, b) => b.date.localeCompare(a.date))[0];
   const next = list.flatMap((b) => [
-    ...(b.scheduledDate && b.scheduledDate >= today ? [{ b, date: b.scheduledDate, time: b.scheduledTime || "" }] : []),
+    ...(procedureAppScheduledDate(b, today) ? [{ b, date: b.scheduledDate, time: b.scheduledTime || "" }] : []),
     ...upcomingGcalSessions(b, today).map((session) => ({ b, date: session.start.slice(0, 10), time: session.allDay ? "" : gcalTimeOf(session.start) })),
   ]).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
 
@@ -11236,7 +11292,7 @@ function BeautyView({ beauty, setBeauty, places, setPlaces, settings, setSetting
         </div>
       )}
 
-      <ProcedureAlertsStrip procedures={procedures} warnDays={bookingWarnDays}
+      <ProcedureAlertsStrip procedures={procedures} warnDays={bookingWarnDays} settings={settings} setSettings={setSettings}
         onWarnDays={(days) => setSettings({ ...settings, procBookingWarnDays: days })}
         onOpen={(b) => setEditing(originalOf(b))}
         onSchedule={(b, date) => setScheduling({ item: originalOf(b), date })}
@@ -11344,7 +11400,7 @@ function BeautyView({ beauty, setBeauty, places, setPlaces, settings, setSetting
                     <div className="cr-row" style={{ gap: 2 }}>
                       <button type="button" className="cr-btn ghost" title="Editar título" aria-label={`Editar título ${sec.label}`}
                         onClick={() => ctx.openManager("procStatus", { sectionId: sec.id, action: "edit" })}><Pencil size={14} /></button>
-                      <button type="button" className="cr-btn ghost danger" title="Excluir título" aria-label={`Excluir título ${sec.label}`}
+                      <button data-asks="1" type="button" className="cr-btn ghost danger" title="Excluir título" aria-label={`Excluir título ${sec.label}`}
                         onClick={() => ctx.openManager("procStatus", { sectionId: sec.id, action: "delete" })}><Trash2 size={14} /></button>
                     </div>
                   ) : null;
@@ -11372,7 +11428,7 @@ function BeautyView({ beauty, setBeauty, places, setPlaces, settings, setSetting
                     <div className="cr-row" style={{ gap: 2 }}>
                       <button type="button" className="cr-btn ghost" title="Editar título" aria-label={`Editar título ${sec.label}`}
                         onClick={() => ctx.openManager("procStatus", { sectionId: sec.id, action: "edit" })}><Pencil size={14} /></button>
-                      <button type="button" className="cr-btn ghost danger" title="Excluir título" aria-label={`Excluir título ${sec.label}`}
+                      <button data-asks="1" type="button" className="cr-btn ghost danger" title="Excluir título" aria-label={`Excluir título ${sec.label}`}
                         onClick={() => ctx.openManager("procStatus", { sectionId: sec.id, action: "delete" })}><Trash2 size={14} /></button>
                     </div>
                   ) : null} />
@@ -12025,7 +12081,7 @@ function PlacePicker({ places, value, onChange, tools }) {
               <>
                 <label><input type="radio" name="place-pick" checked={value === place.id} onChange={() => onChange(place.id)} /> {place.name || "Sem nome"}</label>
                 {tools && <button type="button" className="cr-btn ghost" aria-label={`Renomear ${place.name}`} title="Renomear" onClick={() => setRenaming({ id: place.id, name: place.name || "" })}><Pencil size={14} /></button>}
-                {tools && <button type="button" className="cr-btn ghost danger" aria-label={`Excluir ${place.name}`} title="Excluir" onClick={() => setRemoving(place)}><Trash2 size={14} /></button>}
+                {tools && <button data-asks="1" type="button" className="cr-btn ghost danger" aria-label={`Excluir ${place.name}`} title="Excluir" onClick={() => setRemoving(place)}><Trash2 size={14} /></button>}
               </>
             )}
           </div>
@@ -12108,7 +12164,7 @@ function PlacesPanel({ places: allPlaces, setPlaces: setAllPlaces, beauty, setBe
                 <h3 className="cr-serif" style={{ margin: 0, fontSize: 16 }}>{p.name}</h3>
                 <div className="cr-row" style={{ gap: 2 }}>
                   <button className="cr-btn ghost" onClick={() => setEditing(p)}><Pencil size={13} /></button>
-                  <button className="cr-btn ghost danger" onClick={() => setConfirmDel(p)}><Trash2 size={13} /></button>
+                  <button data-asks="1" className="cr-btn ghost danger" onClick={() => setConfirmDel(p)}><Trash2 size={13} /></button>
                 </div>
               </div>
               {Number(p.rating) > 0 && (
@@ -13055,7 +13111,7 @@ function WishlistSectionsEditor({ sections, itemCount, onDone }) {
             onChange={(e) => setDraft(draft.map((x) => (x.id === section.id ? { ...x, name: e.target.value } : x)))} />
           <button type="button" className="cr-btn ghost" aria-label="Mover para cima" title="Mover para cima" disabled={index === 0} onClick={() => move(index, -1)}><ChevronUp size={15} /></button>
           <button type="button" className="cr-btn ghost" aria-label="Mover para baixo" title="Mover para baixo" disabled={index === draft.length - 1} onClick={() => move(index, 1)}><ChevronDown size={15} /></button>
-          <button type="button" className="cr-btn ghost danger" aria-label={`Excluir ${section.name}`}
+          <button data-asks="1" type="button" className="cr-btn ghost danger" aria-label={`Excluir ${section.name}`}
             title={section.id === "wishlist" ? "Minha Wishlist recebe os itens das seções excluídas e não pode ser excluída" : "Excluir seção"}
             disabled={section.id === "wishlist"} onClick={() => setConfirmDelete(section)}><Trash2 size={14} /></button>
         </div>
@@ -13464,7 +13520,11 @@ function HobbyCard({ h, onView, onEdit, onRemove, onCustomize }) {
         <span className="cr-sub" style={{ margin: 0 }}>{cardFieldShown("hobbies", "time") && h.timeSpent ? `${h.timeSpent}h dedicadas` : ""}</span>
         {cardFieldShown("hobbies", "link") && h.link && <button className="cr-btn ghost" style={{ padding: "4px 8px" }} onClick={() => openExternalLink(h.link)}><Link2 size={12} /> Abrir link</button>}
       </div>
-      {cardFieldShown("hobbies", "details") && <button className="cr-btn ghost" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} onClick={onView}>Ver detalhes</button>}
+      {cardFieldShown("hobbies", "details") && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "auto", paddingTop: 8 }}>
+          <button className="cr-btn ghost" onClick={onView}>Ver detalhes <ChevronRight size={13} /></button>
+        </div>
+      )}
     </div>
   );
 }
@@ -14339,7 +14399,7 @@ function PieceDetailModal({ piece, photos, albums, looks, onFavorite, onEdit, on
               <Heart size={15} fill={piece.favorite ? "currentColor" : "none"} /> {piece.favorite ? "Favorita" : "Favoritar"}
             </button>
             <button type="button" className="cr-btn" onClick={onEdit}><Pencil size={14} /> Editar</button>
-            <button type="button" className="cr-btn danger" onClick={onDelete}><Trash2 size={14} /> Excluir</button>
+            <button data-asks="1" type="button" className="cr-btn danger" onClick={onDelete}><Trash2 size={14} /> Excluir</button>
           </div>
         </div>
       </div>
@@ -14431,7 +14491,7 @@ function LookBuilderModal({ look, pieces, photos, onSave, onDelete, onClose }) {
       </div>
       <p className="cr-sub" style={{ margin: "4px 0 12px", fontSize: 12.5 }}>Arraste as peças para posicionar. Toque numa peça para mudar o tamanho ou girar.</p>
       <div className="cr-row" style={{ flexWrap: "wrap" }}>
-        {look && <button type="button" className="cr-btn danger" onClick={() => setConfirmDelete(true)}><Trash2 size={14} /> Excluir look</button>}
+        {look && <button data-asks="1" type="button" className="cr-btn danger" onClick={() => setConfirmDelete(true)}><Trash2 size={14} /> Excluir look</button>}
         <button type="button" className="cr-btn primary" style={{ flex: "1 1 200px", justifyContent: "center" }} disabled={!items.length}
           onClick={() => onSave({ ...(look || {}), name: name.trim(), items })}><Check size={15} /> Salvar look</button>
       </div>
@@ -14783,7 +14843,7 @@ function WardrobeView({ wardrobe: raw, setWardrobe, photos, savePhotos, deletePh
           <div className="cr-row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
             <button type="button" className="cr-btn primary" onClick={() => setAlbumPicking(true)}><Plus size={14} /> Adicionar peças</button>
             <button type="button" className="cr-btn" onClick={() => setRenamingAlbum(openAlbum.name)}><Pencil size={14} /> Renomear</button>
-            <button type="button" className="cr-btn danger" onClick={() => setDeletingAlbum(openAlbum)}><Trash2 size={14} /> Excluir</button>
+            <button data-asks="1" type="button" className="cr-btn danger" onClick={() => setDeletingAlbum(openAlbum)}><Trash2 size={14} /> Excluir</button>
           </div>
           {openAlbum.pieceIds.length === 0 && <p className="cr-empty">Este álbum ainda está vazio. Toque em Adicionar peças.</p>}
           <div className="cr-ward-grid">
@@ -14836,7 +14896,7 @@ const NAV = [
   { id: "wardrobe", label: "Armário digital", icon: Shirt },
   { id: "shopping", label: "Wishlist", icon: Wallet },
   { id: "hobbies", label: "Hobbies", icon: Sparkle },
-  { id: "goals", label: "Metas", icon: Target },
+  { id: "goals", label: "Metas e Conquistas", icon: Target },
   { id: "myhome", label: "My Home", icon: Sofa },
   { id: "vision", label: "Vision Board", icon: ImageIcon },
   { id: "apps", label: "Meus Apps", icon: Link2 },
@@ -14898,6 +14958,32 @@ export default function App({ onSignOut }) {
     setTab(destination);
   }, [setTab]);
   const [loaded, setLoaded] = useState(false);
+  // Toda lixeira pede confirmação: o clique é segurado aqui e só segue depois do "Sim, apagar".
+  // Botões que já abrem a própria pergunta levam data-asks e passam direto.
+  const [trashAsk, setTrashAsk] = useState(null);
+  const trashBypass = useRef(false);
+  useEffect(() => {
+    const onClick = (event) => {
+      if (trashBypass.current) return;
+      const button = event.target?.closest?.("button, [role='button']");
+      if (!button || button.disabled || button.closest("[data-asks]")) return;
+      if (!button.querySelector("svg[class*='lucide-trash']")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      const text = (button.getAttribute("aria-label") || button.getAttribute("title") || button.textContent || "").trim();
+      setTrashAsk({ button, text });
+    };
+    window.addEventListener("click", onClick, true);
+    return () => window.removeEventListener("click", onClick, true);
+  }, []);
+  const confirmTrash = () => {
+    const button = trashAsk?.button;
+    setTrashAsk(null);
+    if (!button || !button.isConnected) return;
+    trashBypass.current = true;
+    try { button.click(); } finally { trashBypass.current = false; }
+  };
   const [loadError, setLoadError] = useState("");
 
   const [tasks, setTasksState] = useState([]);
@@ -14957,7 +15043,7 @@ export default function App({ onSignOut }) {
       });
 
       await reloadUserData();
-      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag, extraEssentialsFlag, studyThemesFlag] = await Promise.all([
+      const [tk, gl, hb, fn, nt, ar, ap, st, sd, cr, rt, bt, vs, jr, sh, hs, hby, scr, acc, crd, pdv, structureFlag, procWishlistFlag, personaldevFlag, dashLayoutV2Flag, beautyObjFlag, beautyProdFlag, beautyHistFlag, pgs, plc, inv, sar, notesGoneFlag, gcalSaved, fitnessSaved, fitnessMediaSaved, wardrobeSaved, careerHubSaved, agendaFlag, shoppingListFlag, giftsFlag, fitnessGoalsFlag, extraEssentialsFlag, studyThemesFlag, eduHobbiesFlag] = await Promise.all([
         withTimeout(storageGet(KEYS.tasks, DEFAULT_TASKS), DEFAULT_TASKS),
         withTimeout(storageGet(KEYS.goals, DEFAULT_GOALS), DEFAULT_GOALS),
         withTimeout(storageGet(KEYS.habits, DEFAULT_HABITS), DEFAULT_HABITS),
@@ -15002,6 +15088,7 @@ export default function App({ onSignOut }) {
         withTimeout(storageGet(FITNESS_GOALS_FLAG_KEY, false), false),
         withTimeout(storageGet(EXTRA_ESSENTIALS_FLAG_KEY, false), false),
         withTimeout(storageGet(STUDY_THEMES_FLAG_KEY, false), false),
+        withTimeout(storageGet(EDU_HOBBIES_FLAG_KEY, false), false),
       ]);
       let finalTasks = tk, finalGoals = gl, finalRoutines = rt, finalStudy = sd, finalShopping = sh, finalVision = vs;
       let finalHabits = hb, finalBeauty = bt, finalNotes = nt, finalApps = ap;
@@ -15137,6 +15224,17 @@ export default function App({ onSignOut }) {
           finalSettings = { ...finalSettings, courseThemes: ot.themes }; bg(storageSet(KEYS.settings, finalSettings));
         }
         bg(storageSet(STUDY_THEMES_FLAG_KEY, true));
+      }
+      // Hobbies da categoria Educação vão para Estudos (dez/2026, uma vez): viram cursos da área "Educação"
+      if (!eduHobbiesFlag) {
+        const mh = moveEducationHobbies(finalHobbies || [], finalStudy || [], finalStudyAreas, finalSettings.lists?.hobbyCategory || LIST_REGISTRY.hobbyCategory.defaults, uid);
+        if (mh.changed) {
+          const ot = organizeCourseThemes(mh.study, mh.areas, finalSettings.courseThemes);
+          finalHobbies = mh.hobbies; finalStudy = ot.study; finalStudyAreas = mh.areas;
+          bg(storageSet(KEYS.hobbies, finalHobbies)); bg(storageSet(KEYS.study, finalStudy)); bg(storageSet(KEYS.studyareas, finalStudyAreas));
+          if (ot.changed) { finalSettings = { ...finalSettings, courseThemes: ot.themes }; bg(storageSet(KEYS.settings, finalSettings)); }
+        }
+        bg(storageSet(EDU_HOBBIES_FLAG_KEY, true));
       }
       { const ns = migrateSelfcareContent(normalizeSelfcareStatus(finalSelfcare));
         if (ns !== finalSelfcare) { finalSelfcare = ns; bg(storageSet(KEYS.selfcare, finalSelfcare)); } }
@@ -15465,15 +15563,19 @@ export default function App({ onSignOut }) {
   useEffect(() => {
     if (!loaded) return;
     const relinked = [];
-    const next = syncSelfCareSessions(beauty, gcalMergedEvents(gcal), { newId: uid, relinked });
+    const synced = syncSelfCareSessions(beauty, gcalMergedEvents(gcal), { newId: uid, relinked });
+    // data mudada na agenda: a data do card e o gasto previsto acompanham (nada pago muda)
+    const followed = followAgendaDates(synced, finance, todayStr());
+    const next = followed.beauty;
     if (next !== beauty) setBeauty(next);
+    if (followed.finance !== finance) setFinance(followed.finance);
     // sessão que tinha ido para um card criado pela agenda voltou para o seu card: entra no aviso de revisão
     if (relinked.length) {
       const current = settingsRef.current;
       const review = current.procAlertReview || { fixed: [] };
       setSettings({ ...current, procAlertReview: { ...review, relinked: [...(review.relinked || []), ...relinked], at: todayStr(), dismissed: false } });
     }
-  }, [loaded, gcal, beauty, setBeauty, setSettings]);
+  }, [loaded, gcal, beauty, finance, setBeauty, setFinance, setSettings]);
   // Procedimentos agendados com valor → gastos previstos em Finanças (idempotente; não duplica).
   // A primeira vez que mudar algo (ou encontrar procedimentos sem valor), guarda o relatório para o aviso.
   // A conversão dos já vinculados (agendado → previsto) roda só no primeiro carregamento; a criação de previstos
@@ -15687,7 +15789,7 @@ export default function App({ onSignOut }) {
             onClick={() => setPageModal({ id: n.custom ? n.pageId : n.id, name: n.label, builtin: !n.custom })}><Pencil size={12} /></button>
         )}
         {navEdit && n.id !== "settings" && (
-          <button className="cr-btn ghost danger" style={{ padding: "4px 6px" }} title="Excluir página"
+          <button data-asks="1" className="cr-btn ghost danger" style={{ padding: "4px 6px" }} title="Excluir página"
             onClick={() => setConfirmPage(n)}><Trash2 size={12} /></button>
         )}
       </div>
@@ -15781,7 +15883,14 @@ export default function App({ onSignOut }) {
       {renderManager()}
       {loaded && <ReceiptAlert settings={settings} finance={finance} setFinance={setFinance}
         onOpenPlanning={(id) => navigateToOrigin({ type: "receiptSchedule", sourceId: id })} />}
-      {loaded && <ProcedureBookingAlert beauty={beauty} settings={settings} onOpenProcedures={() => setTab("beauty")} />}
+      {trashAsk && (
+        <div data-asks="1">
+          <ConfirmModal title="Tem certeza que quer apagar?" confirmLabel="Sim, apagar"
+            message={trashAsk.text && !/^(excluir|remover|apagar)$/i.test(trashAsk.text) ? `${trashAsk.text}. Depois de apagar, não dá para recuperar.` : "Depois de apagar, não dá para recuperar."}
+            onCancel={() => setTrashAsk(null)} onConfirm={confirmTrash} />
+        </div>
+      )}
+      {loaded && <ProcedureBookingAlert beauty={beauty} settings={settings} setSettings={setSettings} onOpenProcedures={() => setTab("beauty")} />}
       {loaded && <TrainingAlert routines={routines} setRoutines={setRoutines} onOpenTraining={openTraining}
         blocked={pendingReceipts(settings?.financePlan, finance, todayStr()).length > 0 && (() => { try { return localStorage.getItem(`central:receipt-alert-later:${todayStr()}`) !== "1"; } catch { return false; } })()} />}
     </div>

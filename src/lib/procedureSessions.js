@@ -6,9 +6,17 @@ function gcalTime(start) {
   return match ? match[1] : "";
 }
 
+// Data marcada pelo app (scheduledDate). Se o procedimento já tem sessão futura no Google Agenda, a agenda manda:
+// a data antiga do app fica de lado (era ela que aparecia repetida, com o dia velho, quando você mudava na agenda).
+export function procedureAppScheduledDate(b, today) {
+  if (!b?.scheduledDate || b.scheduledDate < today) return "";
+  const hasGcal = (b.gcalSessions || []).some((session) => String(session.start || "").slice(0, 10) >= today);
+  return hasGcal ? "" : b.scheduledDate;
+}
+
 export function procedureFutureSessions(b, today) {
   const list = [];
-  if (b?.scheduledDate && b.scheduledDate >= today) list.push({ date: b.scheduledDate, time: b.scheduledTime || "", fromGoogle: false });
+  if (procedureAppScheduledDate(b, today)) list.push({ date: b.scheduledDate, time: b.scheduledTime || "", fromGoogle: false });
   (b?.gcalSessions || []).forEach((session) => {
     const date = String(session.start || "").slice(0, 10);
     if (date && date >= today) list.push({ date, time: session.allDay ? "" : gcalTime(session.start), fromGoogle: true });

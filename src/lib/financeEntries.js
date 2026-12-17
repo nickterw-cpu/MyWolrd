@@ -115,7 +115,8 @@ export function financeSettingsSignature(settings, extra = "") {
     s.paymentMethod || "", credit ? s.cardId || "" : "", credit ? "" : s.accountId || "",
     credit ? Number(s.installmentsCount) || 1 : 1, credit ? Number(s.paidCount) || 0 : 0,
     credit ? s.firstInvoiceMonth || (s.invoiceMonthExplicit ? s.invoiceMonth || "" : "") : "",
-    Number(s.installmentsCount) > 1 && credit ? "" : s.status || "", extra,
+    // o status entra sempre: trocar só o status de uma compra parcelada também refaz os lançamentos
+    s.status || "", extra,
   ]);
 }
 

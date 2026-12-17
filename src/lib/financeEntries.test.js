@@ -37,6 +37,9 @@ describe("configuração a partir dos lançamentos", () => {
     expect(settings).toMatchObject({ paymentMethod: "Crédito", cardId: "c1", installmentsCount: 5, paidCount: 2, firstInvoiceMonth: "2026-09" });
     expect(financeSettingsSignature(settings)).toBe(financeSettingsSignature({ ...settings }));
     expect(financeSettingsSignature({ ...settings, installmentsCount: 6 })).not.toBe(financeSettingsSignature(settings));
+    // parcelado no crédito: trocar só o status também conta como mudança
+    const parcelado = { paymentMethod: "Crédito", cardId: "c1", installmentsCount: 3, status: "pago" };
+    expect(financeSettingsSignature({ ...parcelado, status: "agendado" })).not.toBe(financeSettingsSignature(parcelado));
   });
   it("atualiza faturas e pagamentos automáticos", () => {
     const { entries, payments } = materializeFinanceEntries({ ...form, installmentsCount: 3, paidCount: 1 }, { card, today, newId, groupId: "g2" });
